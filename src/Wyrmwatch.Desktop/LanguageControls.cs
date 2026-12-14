@@ -20,7 +20,7 @@ public partial class MainWindow
     private void LanguageChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (!ready || LanguagePicker.SelectedItem is not LanguagePack pack) return;
-        Localization.Apply(pack); Navigate(null, null!);
+        Localization.Apply(pack); UpdatePageTitle();
     }
     private async void ImportLanguage(object? sender, RoutedEventArgs e)
     {

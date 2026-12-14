@@ -83,8 +83,7 @@ public class DetachedKeeperLifecycleTests
         public string World => Path.Combine(Profile.SavedPath, "SaveGames", "world.sav");
         public Fixture()
         {
-            var root = Path.Combine(Path.GetTempPath(), "wyrmwatch-keeper-lifecycle-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(root); Root = WindowsPhysicalPath.ExistingDirectory(root);
+            Root = WindowsPhysicalPath.ExistingDirectory(Directory.CreateTempSubdirectory("ww-keeper-").FullName);
             Directory.CreateDirectory(App); Directory.CreateDirectory(Incoming);
             // Optional local packaging check: read the supplied package, then
             // mutate only a new disposable copy. Never execute its desktop.

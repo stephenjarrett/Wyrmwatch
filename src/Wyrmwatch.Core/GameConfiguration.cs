@@ -25,7 +25,11 @@ public static partial class GameConfiguration
         foreach (var pair in values)
         {
             if (!Keys.Contains(pair.Key, StringComparer.OrdinalIgnoreCase)) throw new ArgumentException("Unsupported configuration field.");
+            if (pair.Value is null) throw new ArgumentException("Settings must be text.");
             if (pair.Value.IndexOfAny(['\r', '\n', '\0', '"']) >= 0) throw new ArgumentException("Settings cannot contain line breaks or quotation marks.");
+            if ((pair.Key.Equals("AdminPassword", StringComparison.OrdinalIgnoreCase) || pair.Key.Equals("WorldPassword", StringComparison.OrdinalIgnoreCase))
+                && pair.Value != pair.Value.Trim())
+                throw new ArgumentException("Passwords cannot start or end with whitespace.");
         }
         foreach (var required in new[] { "OwnerId", "ServerName", "DefaultWorldName", "AdminPassword" })
             if (!values.TryGetValue(required, out var value) || string.IsNullOrWhiteSpace(value)) throw new ArgumentException($"{required} is required.");

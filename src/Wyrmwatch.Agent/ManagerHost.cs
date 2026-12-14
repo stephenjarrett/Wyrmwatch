@@ -65,7 +65,14 @@ public sealed class ManagerHost
         var settings = Settings;
         return new(Busy, Version, settings.Servers.Select(p => new ManagedServer(p.Id, p.Name,
             snapshots.GetValueOrDefault(p.Id, ServerSnapshot.Offline with { Accessible = false, Players = null, ActivityReason = "Waiting for the first observation." }),
-            maintenance.Schedule(p.Id), steam.InstalledBuild(p)) { RecoveryRequired = backups.HasPendingRestore(p) }).ToList(), maintenance.History.Snapshot().Take(100).ToList(), log.ToList(), settings.BackgroundMode || PersistentHost, null, PersistentHost);
+            maintenance.Schedule(p.Id), ObservedBuild(p)) { RecoveryRequired = backups.HasPendingRestore(p) }).ToList(), maintenance.History.Snapshot().Take(100).ToList(), log.ToList(), settings.BackgroundMode || PersistentHost, null, PersistentHost);
+    }
+    private string? ObservedBuild(ServerProfile profile)
+    {
+        // A locked Steam manifest must not hide process or recovery status for the workspace.
+        // Explicit checks and updates still report the read error to the caller.
+        try { return steam.InstalledBuild(profile); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
     public ServerProfile Profile(string id) => Settings.Servers.SingleOrDefault(p => p.Id == id) ?? throw new KeyNotFoundException("Server connection not found.");
     public Dictionary<string, string> Configuration(string id)
@@ -192,10 +199,12 @@ public sealed class ManagerHost
     }
     private async Task<ServerProfile> ProvisionServerAsync(CreateServerRequest request, WorldImportPlan? source)
     {
-        if (!await operations.WaitAsync(0)) throw new InvalidOperationException("Another server operation is still running.");
+        if (request.Profile is null || request.Configuration is null)
+            throw new ArgumentException("A server profile and configuration are required to set up a server.");
         var profile = request.Profile with { AutoBackup = false, AutoUpdate = false };
         string? staging = null;
         var published = false; var registered = false;
+        if (!await operations.WaitAsync(0)) throw new InvalidOperationException("Another server operation is still running.");
         try
         {
             ServerConnections.Validate(profile, Settings.Servers.Concat(Settings.DisconnectedServers));
@@ -220,8 +229,9 @@ public sealed class ManagerHost
             await steam.InstallAsync(stagedProfile, false, WriteLog);
             SafePaths.NoLinks(stagedProfile.Launcher);
             if (!File.Exists(stagedProfile.Launcher)) throw new IOException("The download did not produce the server launcher.");
+            SafePaths.NoLinks(stagedProfile.ConfigPath);
             configuration = GameConfiguration.Merge(File.Exists(stagedProfile.ConfigPath) ? await File.ReadAllTextAsync(stagedProfile.ConfigPath) : "", values);
-            AtomicFile.Write(stagedProfile.ConfigPath, configuration);
+            AtomicFile.Write(stagedProfile.ConfigPath, configuration, privateFile: true);
             new AdminPasswordStore(store).Remember(profile, values["AdminPassword"]);
             if (source is not null)
             {

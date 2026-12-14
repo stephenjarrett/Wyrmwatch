@@ -221,8 +221,7 @@ class Manager:
         if run.get("event") == "workflow_dispatch" and run.get("head_branch") == "master":
             if packages:
                 provenance = (run.get("head_sha") == self.control_head
-                              and (run.get("display_title") == self.package_title()
-                                   or (self.control_head == self.head and source)))
+                              and run.get("display_title") == self.package_title())
             else:
                 provenance = source
         return (provenance and run.get("path") == path
@@ -235,15 +234,23 @@ class Manager:
         run = self.api.api(f"{self.root}/actions/runs/{int(run_id)}")
         require(self.trusted_run(run, packages),
                 "Only exact source checks or pinned packages from trusted master are accepted")
-        if not packages:
-            require(run["status"] == "completed" and run["conclusion"] == "success", "Master checks not successful")
-        jobs = self.api.api(f"{self.root}/actions/runs/{int(run_id)}/jobs?per_page=100")
-        require(jobs["total_count"] <= 100, "Unexpected job count")
+        require(run["status"] == "completed", "Verification run is not complete")
+        inventory = self.api.api(f"{self.root}/actions/runs/{int(run_id)}/jobs?per_page=100")
+        jobs = inventory["jobs"]
+        require(inventory["total_count"] == len(jobs) <= 100, "Incomplete verification job inventory")
         required = PACKAGES if packages else CHECKS
-        matches = [job for job in jobs["jobs"] if job["name"] in required]
+        matches = [job for job in jobs if job["name"] in required]
         require(len(matches) == 2 and {job["name"] for job in matches} == required
                 and all(job["status"] == "completed" and job["conclusion"] == "success" for job in matches),
                 "Both platform jobs must pass")
+        # A historical tag push could fail in its publisher alone. No other
+        # failed guard, pending rerun or failed dispatch may authorize a release.
+        failed = [(job["name"], job.get("conclusion")) for job in jobs
+                  if job.get("conclusion") not in {"success", "skipped"}]
+        legacy = (packages and run["event"] == "push" and run["conclusion"] == "failure"
+                  and failed == [("publish", "failure")])
+        require((run["conclusion"] == "success" and not failed) or legacy,
+                "Verification run or an additional guard failed")
 
     def current_master(self):
         require(self.api.api(f"{self.root}/branches/master")["commit"]["sha"] == self.head,
@@ -318,7 +325,7 @@ class Manager:
             if approved != self.head:
                 return f"{self.tag} already approved at {approved}; preserve its candidate and bump the version"
         artifacts = self.api.api(f"{self.root}/actions/runs/{int(run_id)}/artifacts?per_page=100")
-        require(artifacts["total_count"] <= 100, "Unexpected artifact count")
+        require(artifacts["total_count"] == len(artifacts["artifacts"]) <= 100, "Incomplete artifact inventory")
         files = {}
         for runtime in ("win-x64", "linux-x64"):
             matches = [item for item in artifacts["artifacts"] if item["name"] == "downloads-" + runtime]

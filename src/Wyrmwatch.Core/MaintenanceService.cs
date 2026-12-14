@@ -7,6 +7,7 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
     private readonly Dictionary<string, (DateTimeOffset Since, DateTimeOffset Last, string ProcessKey)> emptySince = [];
     private DateTimeOffset Now => (clock ?? TimeProvider.System).GetUtcNow();
     private readonly Dictionary<string, ScheduleState> schedules = store.Read("schedules.json", () => new Dictionary<string, ScheduleState>());
+    private bool schedulesDirty;
     public OperationHistory History { get; } = new(store);
     public bool Busy { get; private set; }
     public event Action<string>? Log;
@@ -20,15 +21,23 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
     }
     public async Task<ServerSnapshot> ObserveAsync(ServerProfile profile, CancellationToken token = default)
     {
-        var state = await runtime.InspectAsync(profile, token);
+        ServerSnapshot state;
+        try { state = await runtime.InspectAsync(profile, token); }
+        catch
+        {
+            // A failed sample breaks the continuous empty interval, even on a quick retry.
+            lock (stateLock) emptySince.Remove(profile.Id);
+            throw;
+        }
         lock (stateLock)
         {
             if (state.Accessible && state.Running && state.Players == 0)
             {
+                var now = Now;
                 var key = string.Join(';', state.Processes.OrderBy(p => p.Id).Select(p => $"{p.Id}:{p.StartToken ?? p.StartUtc.Ticks.ToString()}"));
-                if (emptySince.TryGetValue(profile.Id, out var prior) && prior.ProcessKey == key && Now - prior.Last < TimeSpan.FromSeconds(15))
-                    emptySince[profile.Id] = (prior.Since, Now, key);
-                else emptySince[profile.Id] = (Now, Now, key);
+                if (emptySince.TryGetValue(profile.Id, out var prior) && prior.ProcessKey == key && now >= prior.Last && now - prior.Last < TimeSpan.FromSeconds(15))
+                    emptySince[profile.Id] = (prior.Since, now, key);
+                else emptySince[profile.Id] = (now, now, key);
             }
             else emptySince.Remove(profile.Id);
         }
@@ -65,10 +74,13 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
         }
         finally { Busy = false; gate.Release(); Changed?.Invoke(); }
     }
-    public Task<string> BackupAsync(ServerProfile p) => ExecuteAsync(p, "Create backup", async () =>
+    public Task<string> BackupAsync(ServerProfile p) => BackupAsync(p, automatic: false);
+    private Task<string> BackupAsync(ServerProfile p, bool automatic) => ExecuteAsync(p, "Create backup", async () =>
     {
-        var state = await runtime.InspectAsync(p);
-        var result = await backups.CreateAsync(p, "Manual backup", state.Running); backups.Prune(p);
+        var state = await ObserveAsync(p);
+        if (automatic && (!state.Accessible || state.Running && state.Players is null))
+            return "Waiting: server or player activity is unknown. Scheduled backup deferred.";
+        var result = await backups.CreateAsync(p, automatic ? "Scheduled backup" : "Manual backup", state.Running); backups.Prune(p);
         return $"Verified backup saved: {Path.GetFileName(result.Path)}";
     });
     public Task<string> CheckAsync(ServerProfile p) => ExecuteAsync(p, "Check for updates", async () => (await steam.CheckAsync(p, WriteLog)).Summary);
@@ -107,6 +119,7 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
             var latest = await ObserveAsync(p);
             deferred = Deferral(p, latest, Now);
             if (deferred is not null) return "Waiting: " + deferred;
+            if (!latest.Running) return "Waiting: the server stopped during backup. Check its state before updating.";
             await runtime.StopAsync(p);
             try { await backups.CreateAsync(p, "Stopped before update", false); }
             catch { await StartRuntimeAsync(p); throw; }
@@ -130,13 +143,14 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
     {
         var state = await runtime.InspectAsync(p);
         if (!state.Accessible || state.Running) throw new IOException("Stop the server before changing its game configuration.");
+        SafePaths.NoLinks(p.ConfigPath);
         var original = File.Exists(p.ConfigPath) ? await File.ReadAllTextAsync(p.ConfigPath) : "";
         var merged = GameConfiguration.Merge(original, values);
         if (File.Exists(p.ConfigPath)) await backups.CreateAsync(p, "Before configuration change", false);
         state = await runtime.InspectAsync(p);
         if (!state.Accessible || state.Running) throw new IOException("The server started while preparing the change. Configuration was not changed.");
         if ((File.Exists(p.ConfigPath) ? await File.ReadAllTextAsync(p.ConfigPath) : "") != original) throw new IOException("Configuration changed while preparing the edit. Reload it before saving.");
-        AtomicFile.Write(p.ConfigPath, merged);
+        AtomicFile.Write(p.ConfigPath, merged, privateFile: true);
         new AdminPasswordStore(store).Remember(p, values.GetValueOrDefault("AdminPassword", ""));
         return "Game configuration saved. Previous settings are preserved in the backup.";
     });
@@ -145,6 +159,7 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
         var state = await runtime.InspectAsync(profile);
         if (!state.Accessible) throw new IOException("Cannot verify server state. No settings were changed.");
         if (state.Running) throw new IOException("The server is already running. No settings were changed.");
+        SafePaths.NoLinks(profile.ConfigPath);
         var original = File.Exists(profile.ConfigPath) ? await File.ReadAllTextAsync(profile.ConfigPath) : "";
         var values = GameConfiguration.ReadText(original);
         var passwords = new AdminPasswordStore(store);
@@ -157,7 +172,7 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
             if (!state.Accessible || state.Running || !File.Exists(profile.ConfigPath) || await File.ReadAllTextAsync(profile.ConfigPath) != original)
                 throw new IOException("Server state or configuration changed while preparing its saved admin password. No settings were overwritten.");
             SafePaths.NoLinks(profile.ConfigPath);
-            AtomicFile.Write(profile.ConfigPath, restored);
+            AtomicFile.Write(profile.ConfigPath, restored, privateFile: true);
         }
         await runtime.StartAsync(profile);
     }
@@ -174,13 +189,18 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
         foreach (var p in profiles)
         {
             token.ThrowIfCancellationRequested();
-            await ObserveAsync(p, token);
+            // The host observes every profile independently. Only due actions need a fresh
+            // inspection here so a broken server cannot block a different server's schedule.
             if (!p.AutoBackup && !p.AutoUpdate) continue;
             var state = Schedule(p.Id); var now = Now;
             state = state with { NextBackup = p.AutoBackup ? state.NextBackup ?? now.AddHours(p.BackupHours) : null, NextUpdate = p.AutoUpdate ? state.NextUpdate ?? now.AddMinutes(p.UpdateMinutes) : null };
             if (p.AutoBackup && state.NextBackup <= now)
             {
-                try { await BackupAsync(p); state = state with { NextBackup = now.AddHours(p.BackupHours) }; }
+                try
+                {
+                    var result = await BackupAsync(p, automatic: true);
+                    state = state with { NextBackup = result.StartsWith("Waiting", StringComparison.Ordinal) ? now.AddMinutes(5) : now.AddHours(p.BackupHours) };
+                }
                 catch (Exception e) { WriteLog("Scheduled backup: " + e.Message); state = state with { NextBackup = now.AddMinutes(15) }; }
             }
             if (p.AutoUpdate && state.NextUpdate <= now)
@@ -188,8 +208,22 @@ public sealed class MaintenanceService(IServerRuntime runtime, ISteamClient stea
                 try { var result = await UpdateAsync(p, true); state = state with { NextUpdate = now.AddMinutes(result.StartsWith("Waiting") ? 5 : p.UpdateMinutes) }; }
                 catch (Exception e) { WriteLog("Scheduled update: " + e.Message); state = state with { NextUpdate = now.AddMinutes(15) }; }
             }
-            lock (stateLock) { schedules[p.Id] = state; store.Write("schedules.json", schedules); }
+            lock (stateLock)
+            {
+                if (schedules.GetValueOrDefault(p.Id) != state)
+                {
+                    schedules[p.Id] = state;
+                    schedulesDirty = true;
+                }
+                PersistSchedules();
+            }
         }
     }
-    public void ResetSchedule(string id) { lock (stateLock) { schedules.Remove(id); store.Write("schedules.json", schedules); } }
+    public void ResetSchedule(string id) { lock (stateLock) { schedulesDirty |= schedules.Remove(id); PersistSchedules(); } }
+    private void PersistSchedules()
+    {
+        if (!schedulesDirty) return;
+        store.Write("schedules.json", schedules);
+        schedulesDirty = false;
+    }
 }

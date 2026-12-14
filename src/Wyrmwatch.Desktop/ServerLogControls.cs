@@ -6,8 +6,17 @@ namespace Wyrmwatch.Desktop;
 public partial class MainWindow
 {
     private string latestServerLog = "";
+    private int logVersion;
     private bool loadingServerLog;
     private bool savingFollowLog;
+    private void ResetServerLog()
+    {
+        logVersion++;
+        loadingServerLog = false;
+        latestServerLog = "";
+        ServerLogText.Text = ServerLogFilter.Text = "";
+    }
+
     internal async Task SaveFollowLogAsync(bool follow)
     {
         if (!ready || savingFollowLog) return;
@@ -16,9 +25,7 @@ public partial class MainWindow
         LiveServerLog.IsEnabled = false;
         try
         {
-            var updated = settings with { FollowLog = follow };
-            if (!Program.Demo) await service!.SavePreferencesAsync(updated);
-            settings = updated;
+            await SaveSettingsAsync(follow);
             if (follow) ServerLogText.CaretIndex = ServerLogText.Text?.Length ?? 0;
         }
         catch (Exception error)
@@ -32,16 +39,17 @@ public partial class MainWindow
     private async void RefreshServerLog(object? sender, RoutedEventArgs e) => await RefreshServerLogAsync();
     private async Task RefreshServerLogAsync()
     {
-        if (loadingServerLog || Program.Demo || Program.HeadlessTest || agentTransition || model.SelectedProfile is not { } profile) return;
+        if (Program.Demo || Program.HeadlessTest || agentTransition || model.SelectedProfile is not { } profile || loadingServerLog) return;
+        var version = logVersion;
         loadingServerLog = true;
         try
         {
             var result = await service!.GetAsync<ActionResult>($"admin/servers/{Uri.EscapeDataString(profile.Id)}/log", closing.Token);
-            if (profile.Id != model.SelectedProfile?.Id) return;
+            if (version != logVersion || closing.IsCancellationRequested) return;
             DisplayServerLog(result.Message);
         }
-        catch (Exception error) { if (!closing.IsCancellationRequested) model.Notice = "Game log: " + error.Message; }
-        finally { loadingServerLog = false; }
+        catch (Exception error) { if (!closing.IsCancellationRequested && version == logVersion) model.Notice = "Game log: " + error.Message; }
+        finally { if (logVersion == version) loadingServerLog = false; }
     }
     internal void DisplayServerLog(string text)
     {

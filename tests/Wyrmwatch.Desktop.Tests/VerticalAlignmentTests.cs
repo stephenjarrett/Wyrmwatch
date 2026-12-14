@@ -74,7 +74,7 @@ public class VerticalAlignmentTests : IsolatedDesktopTest
             {
                 Application.Current.RequestedThemeVariant = theme;
                 var suffix = theme.ToString().ToLowerInvariant();
-                foreach (var page in new[] { WorkspacePage.Servers, WorkspacePage.ServerSettings, WorkspacePage.Automation, WorkspacePage.AppSettings, WorkspacePage.Activity, WorkspacePage.Backups })
+                foreach (var page in new[] { WorkspacePage.Servers, WorkspacePage.ServerSettings, WorkspacePage.Automation, WorkspacePage.AppSettings, WorkspacePage.GameLog, WorkspacePage.Activity, WorkspacePage.Backups })
                 {
                     if (page == WorkspacePage.Backups) { model.RecoveryPending = true; model.Status = "Recovery required"; }
                     window.ShowPage(page); Render(window);

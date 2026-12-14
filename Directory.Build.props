@@ -9,7 +9,8 @@
     <Copyright>Copyright (c) 2026 Stephen Jarrett and Wyrmwatch contributors.</Copyright>
     <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(WyrmwatchCompactPublish)' == 'true'">
+  <!-- Windows ships the SDK's original signed runtime and its full dependency graph. -->
+  <PropertyGroup Condition="'$(WyrmwatchCompactPublish)' == 'true' and '$(RuntimeIdentifier)' != 'win-x64'">
     <!-- Assembly-level pruning only; UI bindings and JSON still use reflection. -->
     <PublishTrimmed>true</PublishTrimmed>
     <TrimMode>copyused</TrimMode>

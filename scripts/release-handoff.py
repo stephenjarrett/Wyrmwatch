@@ -39,17 +39,6 @@ class Handoff:
         if not packages and run.get("conclusion") != "success":
             return None
         manager.checked_run(run["id"], packages=packages)
-        if packages:
-            jobs = self.api.api(f"{self.root}/actions/runs/{run['id']}/jobs?per_page=100")["jobs"]
-            policy.require(run.get("conclusion") in {"success", "failure"}, "Tag run did not complete normally")
-            # Recover the legacy publisher failure only; failed package checks
-            # or any unrelated failed guard remain blocking.
-            policy.require(all(job["name"] in policy.PACKAGES or job.get("conclusion") in {"success", "skipped"}
-                               or (job["name"] == "publish" and job.get("conclusion") == "failure") for job in jobs),
-                           "An additional tag-run guard failed; publication is blocked")
-            if run["conclusion"] == "failure":
-                policy.require(any(job["name"] == "publish" and job.get("conclusion") == "failure" for job in jobs),
-                               "Only a legacy publisher failure can be recovered automatically")
         return int(run["id"])
 
     def runs(self, manager, packages=False):

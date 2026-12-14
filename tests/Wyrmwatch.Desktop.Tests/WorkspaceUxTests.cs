@@ -20,6 +20,123 @@ namespace Wyrmwatch.Desktop.Tests;
 public class WorkspaceUxTests : IsolatedDesktopTest
 {
     [AvaloniaFact]
+    public void PrimaryActionsFitAtMinimumWidthEvenWithLongServerNames()
+    {
+        using var fixture = new Fixture();
+        var window = fixture.Window;
+        window.Width = window.MinWidth; window.Height = window.MinHeight;
+        var profile = fixture.Profile with { Name = new string('W', 120) };
+        fixture.Model.Profiles[0] = profile;
+        fixture.Model.SelectedProfile = profile;
+        fixture.Model.SyncRows();
+        foreach (var running in new[] { false, true })
+        {
+            fixture.Model.ServerRunning = running;
+            window.UpdateLayout(); Dispatcher.UIThread.RunJobs();
+            foreach (var name in new[] { "CreateServerButton", "ImportServerButton", running ? "StopButton" : "StartButton", "BackupNowButton", "EditServerButton" })
+            {
+                var button = Field<Button>(window, name);
+                Assert.True(button.IsEffectivelyVisible);
+                var topLeft = button.TranslatePoint(default, window)!.Value;
+                Assert.InRange(topLeft.X, 0, window.ClientSize.Width - button.Bounds.Width);
+                Assert.InRange(topLeft.Y, 0, window.ClientSize.Height - button.Bounds.Height);
+            }
+            Capture(window, running ? "compact-running.png" : "compact-stopped.png");
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task SidebarCannotChangeTheTargetOfAPendingConnectionSave()
+    {
+        using var handler = new DelayedProfileSave();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        using var fixture = new Fixture(http);
+        var window = fixture.Window;
+        var model = fixture.Model;
+        model.Profiles.Add(fixture.Profile with { Id = "second", Name = "Second", InstallPath = Path.Combine(fixture.Root, "second") });
+        model.SyncRows();
+        window.ShowPage(WorkspacePage.ServerSettings);
+        var list = Field<ListBox>(window, "ServersList");
+        Field<TextBox>(window, "BackupFolder").Text = fixture.Profile.BackupPath;
+        Field<TextBox>(window, "ProfileName").Text = "First renamed";
+        Field<Button>(window, "SaveConnectionButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            list.SelectedIndex = 1;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, list.SelectedIndex);
+            Assert.Equal(fixture.Profile.Id, model.SelectedProfile?.Id);
+            Assert.False(model.CanAct);
+            Assert.Empty(window.OwnedWindows);
+        }
+        finally { handler.Release.TrySetResult(); }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (model.Busy) await Task.Delay(10, deadline.Token);
+        Assert.Equal("First renamed", model.SelectedRow?.Name);
+        Assert.Equal("Second", model.ServerRows[1].Name);
+        Assert.Equal(model.ServerName, Field<TextBox>(window, "ProfileName").Text);
+    }
+
+    private sealed class DelayedProfileSave : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Put, request.Method);
+            Assert.Equal("/admin/profiles", request.RequestUri!.AbsolutePath);
+            var profile = await request.Content!.ReadFromJsonAsync<ServerProfile>(token);
+            Started.SetResult();
+            await Release.Task.WaitAsync(token);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(profile) };
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ManagerTimeoutBlocksActionsUntilNextSuccessfulPoll()
+    {
+        using var handler = new TimeoutOnceHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1/") };
+        using var fixture = new Fixture(http);
+        handler.Profile = fixture.Profile;
+        var polling = fixture.Window.PollLoopAsync();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try
+        {
+            while (!fixture.Model.InspectionUnknown) await Task.Delay(20, deadline.Token);
+            Assert.False(fixture.Model.CanStart);
+            Assert.False(polling.IsCompleted);
+            while (!fixture.Model.CanStart) await Task.Delay(20, deadline.Token);
+            Assert.False(fixture.Model.InspectionUnknown);
+            Assert.True(handler.Reads >= 2);
+        }
+        finally
+        {
+            fixture.Window.Close();
+            try { await polling; } catch (OperationCanceledException) { }
+        }
+    }
+
+    private sealed class TimeoutOnceHandler : HttpMessageHandler
+    {
+        public ServerProfile Profile = null!;
+        public int Reads;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Assert.Equal(HttpMethod.Get, request.Method);
+            Assert.Equal("/api/status", request.RequestUri!.AbsolutePath);
+            if (++Reads == 1) throw new TaskCanceledException("Fixture request timed out.");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new AgentStatus(false, "fixture",
+                    [new(Profile.Id, Profile.Name, ServerSnapshot.Offline, new(), null)], [], [], false, null))
+            });
+        }
+    }
+
+    [AvaloniaFact]
     public async Task RefusedStartKeepsConfirmedStoppedStateAndPointsToObservedRunningServer()
     {
         using var handler = new PrerequisiteRefusalHandler();

@@ -8,27 +8,40 @@
     <Style Selector="TextBlock.setup-status"><Setter Property="Foreground" Value="{DynamicResource WorkspaceStatusBrush}" /></Style>
     <Style Selector="TextBlock.heading"><Setter Property="FontSize" Value="30" /><Setter Property="FontWeight" Value="SemiBold" /><Setter Property="LetterSpacing" Value="-0.7" /></Style>
     <Style Selector="TextBlock.section"><Setter Property="FontSize" Value="17" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
-    <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource CardBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="12" /><Setter Property="Padding" Value="22" /></Style>
+    <Style Selector="Border.card"><Setter Property="Background" Value="{DynamicResource CardBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="14" /><Setter Property="Padding" Value="22" /></Style>
     <Style Selector="Border.status-chip"><Setter Property="Background" Value="{DynamicResource ButtonSurfaceBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /><Setter Property="CornerRadius" Value="20" /><Setter Property="Padding" Value="12,6" /></Style>
     <Style Selector="Border.attention"><Setter Property="BorderBrush" Value="{DynamicResource AttentionBrush}" /><Setter Property="BorderThickness" Value="2" /></Style>
     <Style Selector="TextBlock.field-error"><Setter Property="Foreground" Value="{DynamicResource AttentionBrush}" /><Setter Property="FontSize" Value="12" /></Style>
     <Style Selector="Button:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource NavSelectedTextBrush}" /><Setter Property="BorderThickness" Value="2" /></Style>
-    <Style Selector="Button"><Setter Property="CornerRadius" Value="7" /><Setter Property="Padding" Value="16,10" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Cursor" Value="Hand" /><Setter Property="Background" Value="{DynamicResource ButtonSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
-    <Style Selector="Button.primary"><Setter Property="Background" Value="#8A78F0" /><Setter Property="Foreground" Value="#111019" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="Button"><Setter Property="CornerRadius" Value="9" /><Setter Property="Padding" Value="16,10" /><Setter Property="VerticalContentAlignment" Value="Center" /><Setter Property="Cursor" Value="Hand" /><Setter Property="Background" Value="{DynamicResource ButtonSurfaceBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
+    <Style Selector="ProgressBar"><Setter Property="Foreground" Value="{DynamicResource AccentBrush}" /><Setter Property="Background" Value="{DynamicResource ButtonSurfaceBrush}" /></Style>
+    <Style Selector="Button.primary"><Setter Property="Background" Value="#B6A3FF" /><Setter Property="Foreground" Value="#1B1433" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
     <Style Selector="Button.subtle"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="BorderThickness" Value="1" /></Style>
     <Style Selector="Button:pointerover"><Setter Property="Opacity" Value="0.96" /></Style>
     <Style Selector="Button:pressed"><Setter Property="Opacity" Value="0.92" /></Style>
     <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource ButtonHoverBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /></Style>
     <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource ButtonPressedBrush}" /><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
-    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#A596F7" /><Setter Property="Foreground" Value="#111019" /></Style>
-    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#8A78F0" /><Setter Property="Foreground" Value="#111019" /></Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#CBBFFF" /><Setter Property="Foreground" Value="#1B1433" /></Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="#B6A3FF" /><Setter Property="Foreground" Value="#1B1433" /></Style>
     <Style Selector="Button:disabled /template/ ContentPresenter#PART_ContentPresenter"><Setter Property="Background" Value="{DynamicResource CardBrush}" /><Setter Property="BorderBrush" Value="{DynamicResource LineBrush}" /><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /><Setter Property="Opacity" Value="0.55" /></Style>
-    <Style Selector="TextBox"><Setter Property="CornerRadius" Value="7" /><Setter Property="MinHeight" Value="38" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+    <Style Selector="TextBox"><Setter Property="PlaceholderForeground" Value="{DynamicResource MutedBrush}" /><Setter Property="CornerRadius" Value="9" /><Setter Property="MinHeight" Value="38" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
     <Style Selector="TextBox[AcceptsReturn=True]"><Setter Property="VerticalContentAlignment" Value="Top" /></Style>
-    <Style Selector="ComboBox"><Setter Property="CornerRadius" Value="7" /><Setter Property="MinHeight" Value="38" /></Style>
-    <Style Selector="NumericUpDown"><Setter Property="CornerRadius" Value="7" /><Setter Property="MinHeight" Value="38" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
+    <Style Selector="ComboBox"><Setter Property="CornerRadius" Value="9" /><Setter Property="MinHeight" Value="38" /></Style>
+    <Style Selector="NumericUpDown"><Setter Property="CornerRadius" Value="9" /><Setter Property="MinHeight" Value="38" /><Setter Property="VerticalContentAlignment" Value="Center" /></Style>
     <Style Selector="ListBox.nav"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderThickness" Value="0" /></Style>
-    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="14,12" /><Setter Property="Margin" Value="0,3" /><Setter Property="FontSize" Value="14" /></Style>
+    <Style Selector="ListBox.nav Path, Path.glyph">
+      <Setter Property="Stroke" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="StrokeThickness" Value="1.65" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ListBox.nav ListBoxItem TextBlock"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected Path, Path.glyph"><Setter Property="Stroke" Value="{DynamicResource NavSelectedTextBrush}" /></Style>
+    <Style Selector="ListBox.nav ListBoxItem:selected TextBlock"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+    <Style Selector="ListBox.nav ListBoxItem"><Setter Property="CornerRadius" Value="8" /><Setter Property="Padding" Value="12,11" /><Setter Property="Margin" Value="0,3" /><Setter Property="FontSize" Value="14" /></Style>
     <Style Selector="ListBox.nav ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="{DynamicResource NavSelectedBrush}" /><Setter Property="Foreground" Value="{DynamicResource NavSelectedTextBrush}" /></Style>
     <Style Selector="ListBox.nav ListBoxItem:selected TextBlock"><Setter Property="Foreground" Value="{DynamicResource NavSelectedTextBrush}" /></Style>
     <Style Selector="ListBox.servers ListBoxItem"><Setter Property="CornerRadius" Value="9" /><Setter Property="Margin" Value="0,3" /></Style>
@@ -39,14 +52,44 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="AttentionBrush" Color="#F2BB85" />
-          <SolidColorBrush x:Key="NavSelectedBrush" Color="#302A4A" /><SolidColorBrush x:Key="NavSelectedTextBrush" Color="#CABEFF" /><SolidColorBrush x:Key="WorkspaceStatusBrush" Color="#89C6A9" />
-          <SolidColorBrush x:Key="CanvasBrush" Color="#18191F" /><SolidColorBrush x:Key="SidebarBrush" Color="#121318" /><SolidColorBrush x:Key="CardBrush" Color="#202128" /><SolidColorBrush x:Key="LineBrush" Color="#32333D" /><SolidColorBrush x:Key="TextBrush" Color="#EEEFF4" /><SolidColorBrush x:Key="MutedBrush" Color="#9B9EAF" /><SolidColorBrush x:Key="ButtonSurfaceBrush" Color="#292B35" /><SolidColorBrush x:Key="ButtonHoverBrush" Color="#353846" /><SolidColorBrush x:Key="ButtonPressedBrush" Color="#242630" />
+          <Color x:Key="CpuLineColor">#B6A3FF</Color><Color x:Key="MemoryLineColor">#79E2BB</Color>
+          <SolidColorBrush x:Key="AttentionBrush" Color="#FFC18E" />
+          <SolidColorBrush x:Key="NavSelectedBrush" Color="#342D54" />
+          <SolidColorBrush x:Key="NavSelectedTextBrush" Color="#D2C6FF" />
+          <SolidColorBrush x:Key="WorkspaceStatusBrush" Color="#79E2BB" />
+          <SolidColorBrush x:Key="CanvasBrush" Color="#12131C" />
+          <SolidColorBrush x:Key="SidebarBrush" Color="#191A26" />
+          <SolidColorBrush x:Key="CardBrush" Color="#1D1F2D" />
+          <SolidColorBrush x:Key="LineBrush" Color="#33364A" />
+          <SolidColorBrush x:Key="TextBrush" Color="#F4F4FC" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#A9AFC8" />
+          <SolidColorBrush x:Key="ButtonSurfaceBrush" Color="#282B3C" />
+          <SolidColorBrush x:Key="ButtonHoverBrush" Color="#363950" />
+          <SolidColorBrush x:Key="ButtonPressedBrush" Color="#2E3145" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#B6A3FF" />
+          <SolidColorBrush x:Key="BannerBrush" Color="#282447" />
+          <SolidColorBrush x:Key="InsetBrush" Color="#242639" />
+          <SolidColorBrush x:Key="BannerLineBrush" Color="#554B86" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="AttentionBrush" Color="#8A4410" />
-          <SolidColorBrush x:Key="NavSelectedBrush" Color="#DED8F5" /><SolidColorBrush x:Key="NavSelectedTextBrush" Color="#49358A" /><SolidColorBrush x:Key="WorkspaceStatusBrush" Color="#2D6A4F" />
-          <SolidColorBrush x:Key="CanvasBrush" Color="#F3F4F8" /><SolidColorBrush x:Key="SidebarBrush" Color="#E9EBF2" /><SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" /><SolidColorBrush x:Key="LineBrush" Color="#D9DCE7" /><SolidColorBrush x:Key="TextBrush" Color="#202131" /><SolidColorBrush x:Key="MutedBrush" Color="#5F6377" /><SolidColorBrush x:Key="ButtonSurfaceBrush" Color="#F3F4F8" /><SolidColorBrush x:Key="ButtonHoverBrush" Color="#E7E9F1" /><SolidColorBrush x:Key="ButtonPressedBrush" Color="#DBDEEA" />
+          <Color x:Key="CpuLineColor">#6041C2</Color><Color x:Key="MemoryLineColor">#156346</Color>
+          <SolidColorBrush x:Key="AttentionBrush" Color="#924305" />
+          <SolidColorBrush x:Key="NavSelectedBrush" Color="#E8E2FF" />
+          <SolidColorBrush x:Key="NavSelectedTextBrush" Color="#4C319F" />
+          <SolidColorBrush x:Key="WorkspaceStatusBrush" Color="#156346" />
+          <SolidColorBrush x:Key="CanvasBrush" Color="#F5F6FC" />
+          <SolidColorBrush x:Key="SidebarBrush" Color="#FCFBFF" />
+          <SolidColorBrush x:Key="CardBrush" Color="#FFFFFF" />
+          <SolidColorBrush x:Key="LineBrush" Color="#DCDEEC" />
+          <SolidColorBrush x:Key="TextBrush" Color="#1D1C34" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#595D79" />
+          <SolidColorBrush x:Key="ButtonSurfaceBrush" Color="#F2F1F9" />
+          <SolidColorBrush x:Key="ButtonHoverBrush" Color="#E7E6F7" />
+          <SolidColorBrush x:Key="ButtonPressedBrush" Color="#DBDAF3" />
+          <SolidColorBrush x:Key="AccentBrush" Color="#6041C2" />
+          <SolidColorBrush x:Key="BannerBrush" Color="#EBE7FF" />
+          <SolidColorBrush x:Key="InsetBrush" Color="#F5F4FB" />
+          <SolidColorBrush x:Key="BannerLineBrush" Color="#BCAEF3" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import unittest
+import xml.etree.ElementTree as ET
 from unittest.mock import patch
 
 from test_handoff import HandoffGh, handoff, policy, ROOT
@@ -98,6 +99,20 @@ class AutomaticTests(unittest.TestCase):
         manager = policy.Manager(self.api, REPOSITORY, "0.2.5", self.api.new_head, "Notes")
         return automatic.AutomaticRelease(handoff.Handoff(manager), policy)
 
+    def test_current_project_metadata_supports_an_automatic_patch(self):
+        # Detect incompatible UI or agent version edits before the first
+        # master handoff. Exercise the real files entirely in memory.
+        current = ET.parse(ROOT / automatic.PROPS).findtext("PropertyGroup/Version")
+        series, patch_number = current.rsplit(".", 1)
+        next_version = f"{series}.{int(patch_number) + 1}"
+        for name in (automatic.PROPS, automatic.HOST, automatic.LANGUAGE):
+            self.api.files[HEAD][name] = (ROOT / name).read_text(encoding="utf-8-sig")
+        changes = self.auto.changes(HEAD, current, next_version, 1)
+        self.assertEqual(next_version, ET.fromstring(changes[automatic.PROPS]).findtext("PropertyGroup/Version"))
+        self.assertIn(f'public const string Version = "{next_version}";', changes[automatic.HOST])
+        self.assertIn(f"v{next_version} · Preview", json.loads(changes[automatic.LANGUAGE])["Strings"].values())
+        self.assertEqual([], self.api.mutations)
+
     def test_used_version_gets_one_metadata_commit_and_explicit_checks(self):
         self.reserve()
         result = self.auto.run(1)
@@ -142,7 +157,7 @@ class AutomaticTests(unittest.TestCase):
 
     def test_complete_package_dispatch_publishes_and_repeated_events_do_not_loop(self):
         self.api.visible_runs = [1]; self.auto.run(1)
-        self.api.runs[2].update(event="workflow_dispatch", head_branch="master")
+        self.api.runs[2].update(event="workflow_dispatch", head_branch="master", display_title=self.manager.package_title())
         self.api.visible_runs.append(2)
         self.assertIn("Published verified", self.auto.run(2))
         writes = len(self.api.mutations)
@@ -233,7 +248,8 @@ class AutomaticTests(unittest.TestCase):
 
     def test_failed_package_dispatch_and_stale_events_never_publish_or_bump(self):
         self.api.visible_runs = [1]; self.auto.run(1)
-        self.api.runs[2].update(event="workflow_dispatch", head_branch="master", conclusion="failure")
+        self.api.runs[2].update(event="workflow_dispatch", head_branch="master", conclusion="failure",
+                                display_title=self.manager.package_title())
         self.api.visible_runs.append(2); self.api.failed_packages = True
         writes = len(self.api.mutations)
         with self.assertRaises(policy.ReleaseError): self.auto.run(2)
@@ -252,7 +268,8 @@ class AutomaticTests(unittest.TestCase):
         self.api.commits[control] = {"message": "Reviewed release-control repair", "parents": [{"sha": HEAD}], "tree": {"sha": control}}
         self.api.master = self.api.verification_head = control
         self.api.runs[3]["head_sha"] = control
-        self.api.runs[2].update(event="workflow_dispatch", head_branch="master", conclusion="failure")
+        self.api.runs[2].update(event="workflow_dispatch", head_branch="master", conclusion="failure",
+                                display_title=self.manager.package_title())
         self.api.visible_runs.extend([2, 3])
         manager = policy.Manager(self.api, REPOSITORY, VERSION, control, "Notes")
         return automatic.AutomaticRelease(handoff.Handoff(manager), policy), assets

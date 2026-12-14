@@ -7,7 +7,10 @@ namespace Wyrmwatch.Desktop;
 public sealed class Sparkline : Control
 {
     private readonly Queue<double> values = new();
-    public Color Color { get; set; } = Color.Parse("#A896FF");
+    public static readonly StyledProperty<Color> ColorProperty =
+        AvaloniaProperty.Register<Sparkline, Color>(nameof(Color), Color.Parse("#A896FF"));
+    static Sparkline() => AffectsRender<Sparkline>(ColorProperty);
+    public Color Color { get => GetValue(ColorProperty); set => SetValue(ColorProperty, value); }
     public double Maximum { get; set; } = 100;
     public void Add(double value) { values.Enqueue(value); while (values.Count > 100) values.Dequeue(); InvalidateVisual(); }
     public void Clear() { values.Clear(); InvalidateVisual(); }

@@ -9,6 +9,18 @@ public sealed partial class BackupEngine
     // Persisted archive-format identifier: retain compatibility with existing recovery points.
     public const string Product = "Dragonwilds.NativeManager";
     private static readonly string[] folders = ["SaveGames", "Config"];
+    // Backups and staged restores include game passwords. Restrict access at creation,
+    // including partial archives, even when the destination uses a permissive umask.
+    private static FileStream CreatePrivateFile(string path)
+    {
+        var options = new FileStreamOptions
+        {
+            Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None,
+            BufferSize = 81920, Options = FileOptions.Asynchronous
+        };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, options);
+    }
     public async Task<BackupInfo> CreateAsync(ServerProfile profile, string reason, bool running, CancellationToken token = default)
     {
         profile.Validate();
@@ -22,7 +34,7 @@ public sealed partial class BackupEngine
         var inventory = new List<BackupFile>();
         try
         {
-            await using (var stream = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            await using (var stream = CreatePrivateFile(partial))
             {
                 using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, true))
                 {
@@ -60,10 +72,9 @@ public sealed partial class BackupEngine
                 await using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (Convert.ToHexString(await SHA256.HashDataAsync(input, token)) != file.Sha256) throw new IOException("Game data changed during backup. The incomplete archive was discarded.");
             }
-            await VerifyAsync(partial, profile, token);
+            var verified = await VerifyAsync(partial, profile, token);
             File.Move(partial, target);
-            var result = ReadInfo(target)!;
-            return result;
+            return new(target, verified, new FileInfo(target).Length);
         }
         finally { if (File.Exists(partial)) File.Delete(partial); }
     }
@@ -108,34 +119,55 @@ public sealed partial class BackupEngine
         {
             SafePaths.NoLinks(path);
             using var zip = ZipFile.OpenRead(path);
-            var entry = zip.GetEntry("manifest.json");
-            if (entry is null || entry.Length > 8_000_000) return null;
-            using var stream = entry.Open();
-            var manifest = JsonSerializer.Deserialize<BackupManifest>(stream, JsonStore.Options);
-            return manifest is { Product: Product, Format: 1, Files.Count: > 0 } && !string.IsNullOrEmpty(manifest.Installation) && !string.IsNullOrEmpty(manifest.DataRoot) && !string.IsNullOrEmpty(manifest.ProfileId)
-                ? new(path, manifest, new FileInfo(path).Length) : null;
+            return new(path, ReadManifest(zip), new FileInfo(path).Length);
         }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or ArgumentException) { return null; }
+        catch (Exception e) when (e is IOException or InvalidDataException or JsonException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+    // Validate the inventory before it can appear in the UI or count toward retention.
+    private static BackupManifest ReadManifest(ZipArchive zip)
+    {
+        var entry = zip.GetEntry("manifest.json");
+        if (entry is null || entry.Length > 8_000_000) throw new IOException("The backup manifest is missing or too large.");
+        using var stream = entry.Open();
+        var manifest = JsonSerializer.Deserialize<BackupManifest>(stream, JsonStore.Options);
+        if (manifest is not { Product: Product, Format: 1, Files.Count: > 0 } || string.IsNullOrWhiteSpace(manifest.ProfileId)
+            || !Path.IsPathFullyQualified(manifest.Installation) || !Path.IsPathFullyQualified(manifest.DataRoot))
+            throw new IOException("This is not a supported backup archive.");
+        // Normalize here so an invalid path can only disqualify this one archive.
+        manifest = manifest with { Installation = Path.GetFullPath(manifest.Installation), DataRoot = Path.GetFullPath(manifest.DataRoot) };
+        if (zip.Entries.Count != manifest.Files.Count + 1) throw new IOException("Archive inventory is incomplete.");
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in manifest.Files)
+        {
+            if (file is null || string.IsNullOrWhiteSpace(file.Entry) || file.Entry.IndexOfAny(['\\', ':', '\0']) >= 0 ||
+                file.Length < 0 || file.Sha256 is not { Length: 64 } || !file.Sha256.All(char.IsAsciiHexDigit))
+                throw new IOException("The backup file inventory is invalid.");
+            var parts = file.Entry.Split('/');
+            if (parts.Length < 2 || !folders.Contains(parts[0], StringComparer.Ordinal) || parts.Any(part => part is "" or "." or "..") || !seen.Add(file.Entry))
+                throw new IOException("Unexpected or duplicate archive path.");
+            if (zip.GetEntry(file.Entry)?.Length != file.Length) throw new IOException("A backup file is missing or has the wrong size.");
+        }
+        return manifest;
     }
     public async Task<BackupManifest> VerifyAsync(string path, ServerProfile profile, CancellationToken token = default)
     {
-        var info = ReadInfo(path) ?? throw new IOException("This is not a supported backup archive.");
-        if (info.Manifest.ProfileId != profile.Id || !SafePaths.Same(info.Manifest.Installation, profile.InstallPath)) throw new IOException("This backup belongs to a different server.");
-        if (!SafePaths.Same(info.Manifest.DataRoot, profile.SavedPath)) throw new IOException("This backup uses a different save-data folder. Check your server connection before restoring.");
-        using var zip = ZipFile.OpenRead(path);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (info.Manifest.Files.Count == 0 || zip.Entries.Count != info.Manifest.Files.Count + 1) throw new IOException("Archive inventory is incomplete.");
-        foreach (var file in info.Manifest.Files)
+        SafePaths.NoLinks(path);
+        try
         {
-            SafePaths.Resolve(profile.SavedPath, file.Entry);
-            var parts = file.Entry.Split('/');
-            if (parts.Length < 2 || !folders.Contains(parts[0], StringComparer.OrdinalIgnoreCase) || !seen.Add(file.Entry)) throw new IOException("Unexpected or duplicate archive path.");
-            var entry = zip.GetEntry(file.Entry) ?? throw new IOException("A backup file is missing.");
-            if (entry.Length != file.Length) throw new IOException("A backup file has the wrong size.");
-            await using var input = entry.Open();
-            if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(input, token)), file.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("Backup integrity check failed.");
+            using var zip = ZipFile.OpenRead(path);
+            var manifest = ReadManifest(zip);
+            if (manifest.ProfileId != profile.Id || !SafePaths.Same(manifest.Installation, profile.InstallPath)) throw new IOException("This backup belongs to a different server.");
+            if (!SafePaths.Same(manifest.DataRoot, profile.SavedPath)) throw new IOException("This backup uses a different save-data folder. Check your server connection before restoring.");
+            foreach (var file in manifest.Files)
+            {
+                SafePaths.Resolve(profile.SavedPath, file.Entry);
+                await using var input = zip.GetEntry(file.Entry)!.Open();
+                if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(input, token)), file.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("Backup integrity check failed.");
+            }
+            return manifest;
         }
-        return info.Manifest;
+        catch (Exception error) when (error is InvalidDataException or JsonException or ArgumentException)
+        { throw new IOException("The backup archive is damaged or invalid.", error); }
     }
     public async Task<string> RestoreAsync(ServerProfile profile, string archive, Func<Task<bool>> isStopped, CancellationToken token = default)
     {
@@ -155,11 +187,13 @@ public sealed partial class BackupEngine
             {
                 var path = SafePaths.Resolve(stage, file.Entry);
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                await using (var input = zip.GetEntry(file.Entry)!.Open())
-                await using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                var entry = zip.GetEntry(file.Entry);
+                if (entry is null || entry.Length != file.Length) throw new IOException("The archive changed after verification. Active game files were not changed.");
+                await using (var input = entry.Open())
+                await using (var output = CreatePrivateFile(path))
                 { await input.CopyToAsync(output, token); await output.FlushAsync(token); output.Flush(true); }
                 await using var staged = File.OpenRead(path);
-                if (Convert.ToHexString(await SHA256.HashDataAsync(staged, token)) != file.Sha256) throw new IOException("Staged restore integrity failed. Active game files were not changed.");
+                if (!string.Equals(Convert.ToHexString(await SHA256.HashDataAsync(staged, token)), file.Sha256, StringComparison.OrdinalIgnoreCase)) throw new IOException("Staged restore integrity failed. Active game files were not changed.");
             }
         }
         if (!await isStopped()) throw new IOException("The server started during restore preparation. Nothing was replaced.");

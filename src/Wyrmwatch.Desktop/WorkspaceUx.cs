@@ -43,7 +43,6 @@ public partial class MainWindow
             AutomationProperties.SetLabeledBy(input, label);
             AutomationProperties.SetName(input, label.Text);
         }
-        if (root.FindControl<ListBox>("Navigation") is { } navigation) AutomationProperties.SetName(navigation, "Workspace navigation");
     }
     private void BeginTrackedOperation(string title, string server, string phase = "Waiting for manager")
     {
@@ -82,6 +81,7 @@ public partial class MainWindow
     private static string SetupErrorOwner(string installPath) => "setup:" + (OperatingSystem.IsWindows() ? Path.GetFullPath(installPath).ToUpperInvariant() : Path.GetFullPath(installPath));
     private void ReportOperationFailure(string title, Exception error, string? owner = null)
     {
+        owner ??= model.SelectedProfile?.Id;
         if (title == "Start server" && error.Message.Contains("is required.", StringComparison.Ordinal))
         {
             model.ReportError("Server settings need attention before starting.", error.Message, "ServerSettings", "Open Server settings", owner);
@@ -112,17 +112,8 @@ public partial class MainWindow
             case "Backups": ShowPage(WorkspacePage.Backups); if (model.RecoveryPending) RecoverRestoreButton.Focus(); break;
             case "Servers": ShowPage(WorkspacePage.Servers); break;
             case "RunningServer":
-                try
-                {
-                    if (model.OtherRunningServer is { } running && model.Profiles.FirstOrDefault(p => p.Id == running.Id) is { } profile)
-                    {
-                        model.SelectedProfile = profile; LoadProfile();
-                        settings = settings with { SelectedServerId = profile.Id };
-                        await SaveSettingsAsync(); await RefreshServersAsync();
-                        ShowPage(WorkspacePage.Servers); StopButton.Focus();
-                    }
-                }
-                catch (Exception error) { model.ReportError("Could not open the running server", error.Message, "Servers", "Back to Servers"); }
+                if (model.OtherRunningServer is { } running && await SwitchServerAsync(running.Id, WorkspacePage.Servers))
+                    StopButton.Focus();
                 break;
             case "ServerSettings": ShowPage(WorkspacePage.ServerSettings); break;
             case "AppUpdates": case "App updates": ShowPage(WorkspacePage.AppUpdates); CheckAppButton.Focus(); break;
@@ -199,7 +190,8 @@ public partial class MainWindow
         try { GameConfiguration.Merge("", values); return true; }
         catch (ArgumentException error)
         {
-            var invalid = values.FirstOrDefault(v => v.Value.IndexOfAny(['\r', '\n', '\0', '"']) >= 0);
+            var invalid = values.FirstOrDefault(v => v.Value.IndexOfAny(['\r', '\n', '\0', '"']) >= 0 ||
+                (v.Key is "AdminPassword" or "WorldPassword" && v.Value != v.Value.Trim()));
             ShowFieldError(ConfigurationValidationError, fields.GetValueOrDefault(invalid.Key ?? "Port", GamePort), error.Message + " Nothing has been saved."); return false;
         }
     }

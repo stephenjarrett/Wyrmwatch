@@ -284,6 +284,8 @@ public class SmokeTests : IsolatedDesktopTest
         {
             var nav = window.FindControl<ListBox>("Navigation")!;
             var model = (WorkspaceModel)window.DataContext!;
+            var profile = new ServerProfile { Name = "Contrast fixture", InstallPath = Path.Combine(root, "server"), BackupPath = Path.Combine(root, "backups") };
+            model.Profiles.Add(profile); model.SelectedProfile = profile; model.SyncRows();
             var backupList = Field<ListBox>(window, "BackupList");
             model.Backups.Add(new(new BackupInfo(Path.Combine(root, "fixture.zip"), new BackupManifest(1, BackupEngine.Product, "fixture installation", "fixture profile", "fixture saves", DateTimeOffset.UtcNow, "Contrast fixture", false, []), 0)));
             foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light, ThemeVariant.Dark })
@@ -409,6 +411,7 @@ public class SmokeTests : IsolatedDesktopTest
             var languages = window.FindControl<ComboBox>("LanguagePicker")!; languages.ItemsSource = new[] { Localization.English, language }; languages.SelectedIndex = 1;
             Assert.Equal("Translated settings", model.PageTitle); Assert.Equal("Unsaved user input", field.Text);
             languages.SelectedIndex = 0;
+            Assert.Equal("App settings", model.PageTitle);
             window.FindControl<ComboBox>("ThemePicker")!.SelectedIndex = 1;
             Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
             nav.SelectedIndex = 0; nav.SelectedIndex = (int)WorkspacePage.ServerSettings; Assert.Equal("Unsaved user input", field.Text);
@@ -449,8 +452,8 @@ public class SmokeTests : IsolatedDesktopTest
             Assert.Contains(window.FindControl<StackPanel>("ServerSettingsPage")!, owner.GetLogicalAncestors());
             Assert.True(window.FindControl<TextBox>("DataFolder")!.IsReadOnly);
             Assert.DoesNotContain(window.FindControl<StackPanel>("SettingsPage")!, owner.GetLogicalAncestors());
-            window.ShowPage(WorkspacePage.AppSettings); Assert.False(model.ShowServerPicker);
-            window.ShowPage(WorkspacePage.ServerSettings); Assert.True(model.ShowServerPicker); Assert.Equal("unsaved owner", owner.Text);
+            window.ShowPage(WorkspacePage.AppSettings); Assert.False(model.ShowServerHeader);
+            window.ShowPage(WorkspacePage.ServerSettings); Assert.True(model.ShowServerHeader); Assert.Equal("unsaved owner", owner.Text);
             window.ShowPage(WorkspacePage.Automation);
             var interval = window.FindControl<NumericUpDown>("UpdateInterval")!;
             Assert.Equal(60, interval.Value); Assert.Equal(30, interval.Minimum);
@@ -472,6 +475,16 @@ public class SmokeTests : IsolatedDesktopTest
             Assert.Contains("Create a server or import a world", model.Notice);
             var hint = window.FindControl<TextBlock>("EmptyServersHint")!;
             Assert.True(hint.IsEffectivelyVisible);
+            Assert.False(Field<ListBox>(window, "Navigation").IsEffectivelyVisible);
+            window.ShowPage(WorkspacePage.Activity);
+            Assert.True(Field<ListBox>(window, "OperationHistory").IsEffectivelyVisible);
+            Assert.False(Field<TextBox>(window, "ServerLogText").IsEffectivelyVisible);
+            Assert.False(Field<Border>(window, "ServerHeader").IsEffectivelyVisible);
+            var welcome = Field<Button>(window, "WelcomeLink");
+            Assert.True(welcome.IsEffectivelyVisible);
+            welcome.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(hint.IsEffectivelyVisible);
+            Assert.False(welcome.IsEffectivelyVisible);
             Assert.Contains("world save", hint.Text); Assert.Contains("new managed installation", hint.Text);
             Assert.DoesNotContain("existing installation", hint.Text);
             var originalTheme = Application.Current!.RequestedThemeVariant;

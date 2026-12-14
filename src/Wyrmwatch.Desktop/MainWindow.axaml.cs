@@ -23,7 +23,6 @@ public partial class MainWindow : Window
     private readonly Queue<string> activity = new();
     private ManagerSettings settings = new();
     private AgentClient? service;
-    private ISteamClient? steam;
     private TrayIcon? tray;
     private bool ready, exitRequested, changingProfile, agentTransition;
     private string historyFingerprint = "";
@@ -35,7 +34,7 @@ public partial class MainWindow : Window
         store = new(Program.DataDirectory);
         InitializeComponent(); DataContext = model; InitializeUx(); InitializeAppUpdateControls();
         if (Program.Demo) Title = "Wyrmwatch · Demo preview";
-        MemoryChart.Color = Color.Parse("#88C8AD"); MemoryChart.Maximum = 1024;
+        MemoryChart.Maximum = 1024;
         try
         {
             settings = store.Read("settings.json", () => new ManagerSettings());
@@ -49,18 +48,18 @@ public partial class MainWindow : Window
                 }
                 catch (Exception error) { model.Notice = "Update opened. Desktop integration needs attention: " + error.Message; }
             }
-            steam = new SteamClient(Path.Combine(Program.DataDirectory, "tools"));
             service = connection ?? new(Program.DataDirectory);
             service.Log += Log;
             service.Changed += () => Dispatcher.UIThread.Post(() => { SyncManagerOperation(); RefreshHistory(); });
             if (Program.Demo) settings = new() { Servers = [new() { Name = "The Ashen Reach", InstallPath = Path.Combine(Program.DataDirectory, "demo-server"), BackupPath = Path.Combine(Program.DataDirectory, "demo-backups") }] };
             foreach (var profile in settings.Servers) model.Profiles.Add(profile);
             model.SelectedProfile = model.Profiles.FirstOrDefault(p => p.Id == settings.SelectedServerId) ?? model.Profiles.FirstOrDefault();
+            if (model.HasServer && model.Notice.StartsWith("Ready.", StringComparison.Ordinal)) model.Notice = "";
             ThemePicker.SelectedIndex = settings.Theme switch { "Light" => 1, "System" => 2, _ => 0 };
             ApplyTheme(); CloseToTray.IsChecked = settings.CloseToTray; LaunchAtLogin.IsChecked = settings.LaunchAtLogin; KeepBackground.IsChecked = settings.BackgroundMode; ReduceMotion.IsChecked = settings.ReduceMotion; ApplyMotionPreference();
             LanguagePicker.ItemsSource = new[] { Localization.English }; LanguagePicker.SelectedIndex = 0;
             LiveServerLog.IsChecked = settings.FollowLog;
-            ready = true; if (!Program.HeadlessTest) SetupTray(); LoadProfile(); RefreshHistory(); Navigate(Navigation, new SelectionChangedEventArgs(ListBox.SelectionChangedEvent, Array.Empty<object>(), Array.Empty<object>()));
+            ready = true; if (!Program.HeadlessTest) SetupTray(); LoadProfile(); RefreshHistory(); InitializeNavigation();
             Opened += async (_, _) => { try { if (Program.Minimized) WindowState = WindowState.Minimized; if (!Program.HeadlessTest) { await LoadLanguagesAsync(settings.Language); await PollLoopAsync(); } } catch (OperationCanceledException) { } };
             Closing += OnClosing;
             Closed += (_, _) => { closing.Cancel(); tray?.Dispose(); };
@@ -73,32 +72,20 @@ public partial class MainWindow : Window
             Closed += (_, _) => (Application.Current!.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
         }
     }
-    private void Navigate(object? sender, SelectionChangedEventArgs e)
-    {
-        if (ServersPage is null) return;
-        Control[] pages = [ServersPage, ServerSettingsPage, ResourcesPage, AutomationPage, BackupsPage, ActivityPage, SettingsPage, HelpPage, UpdatesPage];
-        var index = Navigation.SelectedIndex; if (index < 0 || index >= pages.Length) return;
-        for (var i = 0; i < pages.Length; i++) pages[i].IsVisible = i == index;
-        if (PageScroll is not null) PageScroll.Offset = default;
-        string[] titles = ["Servers", "Server settings", "Resources", "Automation", "Backups", "Activity", "App settings", "Help & diagnostics", "App updates"];
-        model.PageTitle = Localization.Text(titles[index]);
-        model.ShowServerPicker = (WorkspacePage)index is not (WorkspacePage.Servers or WorkspacePage.AppSettings or WorkspacePage.Help or WorkspacePage.AppUpdates);
-    }
-    private async void ServerSelected(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!ready || changingProfile) return;
-        var profile = e.AddedItems.OfType<ServerProfile>().FirstOrDefault();
-        if (profile is null || profile.Id == model.SelectedProfile?.Id) return;
-        try { model.SelectedProfile = profile; LoadProfile(); settings = settings with { SelectedServerId = profile.Id }; await SaveSettingsAsync(); await RefreshServersAsync(); }
-        catch (Exception error) { model.Notice = error.Message; model.ReportError("Request needs attention", error.Message); }
-    }
     private void LoadProfile()
     {
         model.SyncRows();
         model.ServerRunning = null;
         model.ResetResourceSamples(); model.BeginRefresh();
         model.RecoveryPending = false; model.InstalledBuildKnown = false;
-        latestServerLog = ""; ServerLogText.Text = "";
+        ResetServerLog();
+        savedConfiguration = null;
+        ++configurationVersion;
+        ConfigurationLoadError.IsVisible = false;
+        ConfigurationValidationError.IsVisible = ConnectionValidationError.IsVisible = BackupFolderValidationError.IsVisible = AutomationValidationError.IsVisible = false;
+        OwnerId.Text = GameServerName.Text = WorldName.Text = AdminPassword.Text = WorldPassword.Text = "";
+        ProfileName.Text = InstallFolder.Text = DataFolder.Text = BackupFolder.Text = "";
+        BackupList.SelectedItem = null;
         var p = model.SelectedProfile;
         if (p is null)
         {
@@ -109,18 +96,14 @@ public partial class MainWindow : Window
         ProfileName.Text = p.Name; InstallFolder.Text = p.InstallPath; DataFolder.Text = p.SavedPath; BackupFolder.Text = p.BackupPath;
         AutoUpdate.IsChecked = p.AutoUpdate; UpdateInterval.Value = p.UpdateMinutes; AutoBackup.IsChecked = p.AutoBackup; BackupInterval.Value = p.BackupHours; Retention.Value = p.RetainBackups;
         UseWindow.IsChecked = p.UseMaintenanceWindow; WindowStart.Text = p.WindowStart.ToString("HH:mm"); WindowEnd.Text = p.WindowEnd.ToString("HH:mm"); GamePort.Value = p.Port;
-        if (!Program.Demo)
-        {
-            try { var values = GameConfiguration.Read(p.ConfigPath); OwnerId.Text = values.GetValueOrDefault("OwnerId", ""); GameServerName.Text = values.GetValueOrDefault("ServerName", ""); WorldName.Text = values.GetValueOrDefault("DefaultWorldName", ""); AdminPassword.Text = ReadAdminPassword(p, values); WorldPassword.Text = values.GetValueOrDefault("WorldPassword", ""); if (int.TryParse(values.GetValueOrDefault("Port"), out var port)) GamePort.Value = port; }
-            catch (Exception e) { model.Notice = e.Message; }
-        }
+        ConfigurationFields.IsEnabled = false;
+        if (!Program.Demo) _ = LoadConfigurationAsync(p, configurationVersion);
         model.Status = "Checking…"; model.Players = model.Cpu = model.Memory = model.Uptime = "—";
         CpuChart.Clear(); MemoryChart.Clear();
-        try { var installed = steam?.InstalledBuild(p); model.InstalledBuildKnown = installed is not null; model.BuildSummary = "Installed build: " + (Program.Demo ? "20681432 · Demo" : installed ?? "Unknown"); }
-        catch (IOException) { model.InstalledBuildKnown = false; model.BuildSummary = "Installed build: Unavailable"; }
+        model.BuildSummary = Program.Demo ? "Installed build: 20681432 · Demo" : "Installed build: Checking…";
         UpdateScheduleLabels(); _ = RefreshBackupsAsync();
     }
-    private async Task PollLoopAsync()
+    internal async Task PollLoopAsync()
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
         do
@@ -135,29 +118,33 @@ public partial class MainWindow : Window
                     if (Program.Demo)
                     {
                         model.ServerRunning = true; model.Status = "Demo · online"; model.Players = "2"; model.Cpu = "8.4%"; model.Memory = "3.2 GB"; model.Uptime = "4h 12m"; model.DiskFree = "142.8 GB"; model.Notice = "Demo workspace · illustrative data · server actions are disabled";
-                        if (CpuChart is not null) { CpuChart.Add(8 + Random.Shared.NextDouble() * 2); MemoryChart.Add(3200 + Random.Shared.NextDouble() * 100); }
+                        model.CompleteRefresh(true);
+                        model.SelectedRow?.Update(ServerSnapshot.Offline with { Running = true, Players = 2, CpuPercent = 8.4, MemoryBytes = 3435973837 });
+                        CpuChart.Add(8 + Random.Shared.NextDouble() * 2); MemoryChart.Add(3200 + Random.Shared.NextDouble() * 100);
+                        model.RecordResourceSample();
                     }
                     else
                     {
                         model.BeginRefresh();
                         var state = await service!.ObserveAsync(p, closing.Token);
+                        var diskFree = await Task.Run(() => DiskSpace(p.InstallPath), closing.Token);
                         if (p.Id != model.SelectedProfile?.Id) continue;
                         ApplyServerState(state);
                         if (state.Accessible && state.Running) { CpuChart!.Add(state.CpuPercent); MemoryChart.Add(state.MemoryBytes / 1048576d); model.RecordResourceSample(); }
-                        model.DiskFree = DiskSpace(p.InstallPath);
+                        model.DiskFree = diskFree;
                     }
                 }
                 if (!Program.Demo)
                 {
                     if (p is null) await service!.RefreshAsync(closing.Token);
-                    if (Navigation.SelectedIndex == (int)WorkspacePage.Activity && LiveServerLog.IsChecked == true) await RefreshServerLogAsync();
+                    if (currentPage == WorkspacePage.GameLog && LiveServerLog.IsChecked == true) await RefreshServerLogAsync();
                     UpdateRows();
                     UpdateScheduleLabels();
                     AgentStatusText.Text = service!.Background ? "Background manager active · schedules continue when the window closes" : "Background manager connected · closes with this app";
                 }
             }
-            catch (OperationCanceledException) { break; }
-            catch (Exception e) { if (observedId == model.SelectedProfile?.Id) { model.FailRefresh(e.Message); model.Status = "Unavailable"; } model.Notice = e.Message; }
+            catch (OperationCanceledException) when (closing.IsCancellationRequested) { break; }
+            catch (Exception e) { if (observedId == model.SelectedProfile?.Id) { model.FailRefresh(e.Message); model.Status = "Unavailable"; model.Notice = e.Message; } }
         } while (!closing.IsCancellationRequested && await timer.WaitForNextTickAsync(closing.Token));
     }
     internal async Task RefreshServersAsync()
@@ -166,8 +153,10 @@ public partial class MainWindow : Window
         try
         {
             await service!.RefreshAsync(closing.Token);
+            if (observedId != model.SelectedProfile?.Id) return;
             UpdateRows();
             if (service.Servers.FirstOrDefault(s => s.Id == model.SelectedProfile?.Id) is { } selected) ApplyServerState(selected.State);
+            else if (model.HasServer) model.FailRefresh("The manager did not return the selected server.");
             await RefreshBackupsAsync();
         }
         catch (Exception error) { if (observedId == model.SelectedProfile?.Id) model.FailRefresh(error.Message); throw; }
@@ -186,17 +175,6 @@ public partial class MainWindow : Window
         model.InstalledBuildKnown = !string.IsNullOrWhiteSpace(selected?.Build);
         if (selected is not null && (model.BuildSummary.StartsWith("Installed build:", StringComparison.Ordinal) || !model.InstalledBuildKnown)) model.BuildSummary = "Installed build: " + (selected.Build ?? "Unknown");
         if (selected is not null) model.Status = selected.RecoveryRequired ? "Recovery required" : !selected.State.Accessible ? "Needs attention" : selected.State.Running ? "Online" : "Stopped";
-    }
-    private async void ServerRowSelected(object? sender, SelectionChangedEventArgs e)
-    {
-        var row = e.AddedItems.OfType<ServerRow>().FirstOrDefault();
-        if (!ready || changingProfile || row is null || row.Id == model.SelectedProfile?.Id) return;
-        try
-        {
-            model.SelectedProfile = model.Profiles.First(p => p.Id == row.Id); LoadProfile();
-            settings = settings with { SelectedServerId = row.Id }; await SaveSettingsAsync(); await RefreshServersAsync();
-        }
-        catch (Exception error) { model.Notice = error.Message; model.ReportError("Request needs attention", error.Message); }
     }
     private static string DiskSpace(string path) { try { return $"{new DriveInfo(Path.GetPathRoot(path)!).AvailableFreeSpace / 1073741824d:0.0} GB"; } catch { return "Unavailable"; } }
     private void UpdateScheduleLabels()
@@ -268,27 +246,52 @@ public partial class MainWindow : Window
             {
                 if (model.SelectedProfile?.Id == profile.Id) model.FailRefresh(e.Message);
                 model.Notice = result;
-                model.ReportError(title + " request completed; resulting state could not be verified.", e.Message, "Refresh", "Retry server check");
+                model.ReportError(title + " request completed; resulting state could not be verified.", e.Message, "Refresh", "Retry server check", profile.Id);
                 FinishTrackedOperation(result, false, "State unverified");
             }
         }
         finally { await RefreshBackupsAsync(); RefreshHistory(); model.Busy = service.Busy; }
     }
-    private async Task SaveSettingsAsync() { if (!Program.Demo) await service!.SavePreferencesAsync(settings); }
+    // A preference PUT includes the selected server. Serialize writes and read the latest
+    // settings after acquiring the gate so an earlier response cannot undo a later switch.
+    private readonly SemaphoreSlim preferenceWrites = new(1, 1);
+    private async Task SaveSettingsAsync(bool? followLog = null)
+    {
+        await preferenceWrites.WaitAsync(closing.Token);
+        try
+        {
+            var updated = followLog is bool follow ? settings with { FollowLog = follow } : settings;
+            if (!Program.Demo) await service!.SavePreferencesAsync(updated);
+            if (followLog.HasValue) settings = settings with { FollowLog = updated.FollowLog };
+        }
+        finally { preferenceWrites.Release(); }
+    }
     private async Task ReplaceProfileAsync(ServerProfile p)
     {
-        p.Validate(); var index = model.Profiles.ToList().FindIndex(s => s.Id == p.Id);
-        await service!.SaveProfileAsync(p);
-        changingProfile = true;
-        try { model.Profiles[index] = p; model.SelectedProfile = p; }
-        finally { changingProfile = false; }
-        model.SyncRows(); UpdateScheduleLabels(); model.Notice = "Preferences saved.";
+        p.Validate();
+        if (model.WritingProfile || p.Id != model.SelectedProfile?.Id) return;
+        model.WritingProfile = true;
+        try
+        {
+            p = await service!.SaveProfileAsync(p);
+            var index = model.Profiles.ToList().FindIndex(profile => profile.Id == p.Id);
+            if (index < 0) return;
+            model.Profiles[index] = p;
+            if (model.SelectedProfile?.Id != p.Id) return;
+            model.SelectedProfile = p;
+            model.SyncRows(); UpdateScheduleLabels(); model.Notice = $"Saved settings for {p.Name}.";
+        }
+        finally { model.WritingProfile = false; }
     }
     private async Task<string?> Folder(string title) => (await StorageProvider.OpenFolderPickerAsync(new() { Title = title, AllowMultiple = false })).FirstOrDefault()?.TryGetLocalPath();
+    private Task<bool> ConfirmSetupSwitchAsync() => HasUnsavedServerChanges()
+        ? Confirm("Start setup with unsaved changes?", $"Finishing setup opens the new server and discards unsaved settings for {model.ServerName}. Cancel to keep editing.", "Continue setup")
+        : Task.FromResult(true);
+
     private async void ConnectServer(object? sender, RoutedEventArgs e)
     {
         if (Program.Demo) { model.Notice = "Exit demo mode to connect a real server."; return; }
-        if (!model.CanManage) return;
+        if (!model.CanManage || !await ConfirmSetupSwitchAsync()) return;
         try
         {
             var dialog = new CreateServerDialog(model.Profiles.ToArray(), CreateServerAsync, Program.HeadlessTest ? store.DirectoryPath : null, ImportWorldAsync, PreparedActions());
@@ -299,7 +302,7 @@ public partial class MainWindow : Window
     private async void NewServer(object? sender, RoutedEventArgs e)
     {
         if (Program.Demo) { model.Notice = "Exit demo mode to create a real server."; return; }
-        if (!model.CanManage) return;
+        if (!model.CanManage || !await ConfirmSetupSwitchAsync()) return;
         try
         {
             var dialog = new CreateServerDialog(model.Profiles.ToArray(), CreateServerAsync, Program.HeadlessTest ? store.DirectoryPath : null, preparedActions: PreparedActions());
@@ -309,7 +312,8 @@ public partial class MainWindow : Window
     }
     private async Task CreateServerAsync(ServerCreationPlan plan, Action<string> report)
     {
-        await Task.Run(() => plan.Validate(model.Profiles.ToArray()));
+        var profiles = model.Profiles.ToArray();
+        await Task.Run(() => plan.Validate(profiles));
         if (service!.Busy) throw new IOException("Another server operation is still running. Wait for it to finish.");
         BeginTrackedOperation("Create a server", plan.Profile.Name, "Downloading and configuring managed server");
         activeSetupReport = report;
@@ -347,7 +351,7 @@ public partial class MainWindow : Window
         try { model.Profiles.Add(profile); model.SelectedProfile = profile; }
         finally { changingProfile = false; }
         settings = settings with { SelectedServerId = profile.Id };
-        await SaveSettingsAsync(); LoadProfile(); ShowPage(WorkspacePage.Servers);
+        LoadProfile(); ShowPage(WorkspacePage.Servers); await SaveSettingsAsync();
         await RefreshServersAsync();
     }
     private PreparedSetupActions PreparedActions() => new(service!.ListPreparedSetupsAsync, service!.ReviewPreparedSetupAsync, ResumePreparedSetupAsync);
@@ -382,7 +386,16 @@ public partial class MainWindow : Window
     {
         if (model.SelectedProfile is not { } p || Program.Demo) return;
         if (!ValidateConnectionFields(p)) return;
-        try { await ReplaceProfileAsync(p with { Name = ProfileName.Text?.Trim() ?? "", BackupPath = BackupFolder.Text?.Trim() ?? "" }); LoadProfile(); }
+        try
+        {
+            var updated = p with { Name = ProfileName.Text?.Trim() ?? "", BackupPath = BackupFolder.Text?.Trim() ?? "" };
+            await ReplaceProfileAsync(updated);
+            if (model.SelectedProfile?.Id == p.Id && updated.BackupPath != p.BackupPath)
+            {
+                model.Backups.Clear(); model.BackupSummary = "Checking recovery points…";
+                await RefreshBackupsAsync();
+            }
+        }
         catch (Exception error) { model.Notice = error.Message; model.ReportError("Request needs attention", error.Message); }
     }
     private async void SaveAutomation(object? sender, RoutedEventArgs e)
@@ -401,14 +414,14 @@ public partial class MainWindow : Window
     }
     private async void WriteConfiguration(object? sender, RoutedEventArgs e)
     {
-        if (!model.CanConfigure) { model.Notice = model.ConfigurationHint; return; }
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["OwnerId"] = OwnerId.Text ?? "", ["ServerName"] = GameServerName.Text ?? "", ["DefaultWorldName"] = WorldName.Text ?? "", ["AdminPassword"] = AdminPassword.Text ?? "", ["WorldPassword"] = WorldPassword.Text ?? "", ["Port"] = ((int)(GamePort.Value ?? 7777)).ToString() };
+        if (!ConfigurationFields.IsEnabled || !model.CanConfigure) { model.Notice = model.ConfigurationHint; return; }
+        var values = ConfigurationValues();
         if (!ValidateGameFields(values)) return;
         if (!await Confirm("Write game configuration?", "The server must be stopped. Existing settings will be backed up before these changes are written.", "Write configuration")) return;
         await Run(async p =>
         {
             var result = await service!.SaveConfigurationAsync(p, values);
-            await Dispatcher.UIThread.InvokeAsync(async () => { await ReplaceProfileAsync(p with { Port = int.Parse(values["Port"]) }); model.Notice = result; });
+            await Dispatcher.UIThread.InvokeAsync(async () => { await ReplaceProfileAsync(p with { Port = int.Parse(values["Port"]) }); savedConfiguration = values; model.Notice = result; });
             return result;
         }, "Save game configuration");
     }
@@ -418,13 +431,16 @@ public partial class MainWindow : Window
     private async void CreateBackup(object? sender, RoutedEventArgs e) => await Run(p => service!.BackupAsync(p), "Create verified backup");
     private async void CheckUpdates(object? sender, RoutedEventArgs e) { await Run(async p => { var result = await service!.CheckAsync(p); Dispatcher.UIThread.Post(() => { if (model.SelectedProfile?.Id == p.Id) model.BuildSummary = result; }); return result; }, "Check game update"); }
     private async void ApplyUpdate(object? sender, RoutedEventArgs e) { if (model.CanUpdate) await Run(p => service!.UpdateAsync(p), "Back up and apply game update"); else model.Notice = model.UpdateHint; }
-    internal void ShowPage(WorkspacePage page) => Navigation.SelectedIndex = (int)page;
     private void GoServers(object? sender, RoutedEventArgs e) => ShowPage(WorkspacePage.Servers);
     private void GoBackups(object? sender, RoutedEventArgs e) => ShowPage(WorkspacePage.Backups);
     private void GoServerSettings(object? sender, RoutedEventArgs e) => ShowPage(WorkspacePage.ServerSettings);
     private void GoAutomation(object? sender, RoutedEventArgs e) => ShowPage(WorkspacePage.Automation);
     private void ApplyServerState(ServerSnapshot state)
     {
+        if (state.Accessible && (!state.Running || model.ServerRunning != true))
+        {
+            CpuChart.Clear(); MemoryChart.Clear();
+        }
         model.ServerRunning = state.Accessible ? state.Running : null;
         model.CompleteRefresh(state.Accessible, state.ActivityReason);
         model.Status = model.RecoveryPending ? "Recovery required" : !state.Accessible ? "Needs attention" : state.Running ? "Online" : "Stopped";
@@ -456,7 +472,7 @@ public partial class MainWindow : Window
     private async Task<bool> Confirm(string title, string message, string accept)
     {
         var dialog = new Window { Title = title, Width = 480, SizeToContent = SizeToContent.Height, CanResize = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false };
-        var yes = new Button { Content = accept, Classes = { "primary" } }; var no = new Button { Content = "Cancel", IsCancel = true };
+        var yes = new Button { Content = accept, Classes = { "primary" } }; var no = new Button { Content = Localization.Text("Cancel"), IsCancel = true };
         yes.Click += (_, _) => dialog.Close(true); no.Click += (_, _) => dialog.Close(false);
         dialog.Content = new StackPanel { Margin = new Thickness(28), Spacing = 20, Children = { new TextBlock { Text = title, FontSize = 22, FontWeight = FontWeight.SemiBold }, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap }, new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right, Spacing = 10, Children = { no, yes } } } };
         dialog.Opened += (_, _) => no.Focus();
@@ -515,15 +531,15 @@ public partial class MainWindow : Window
         if (!await Confirm("Disconnect this server?", $"Disconnect {p.Name} from Wyrmwatch and stop its scheduled maintenance. Its game process, saves, installation, and backups stay in place. The connection is retained to protect its save location. You can import its world into a new connection later.", "Disconnect server")) return;
         try
         {
+            model.WritingProfile = true;
             await service!.SendAsync("admin/profiles/" + Uri.EscapeDataString(p.Id), HttpMethod.Delete);
             changingProfile = true;
             try { model.Profiles.Remove(p); model.SelectedProfile = model.Profiles.FirstOrDefault(); settings = settings with { Servers = model.Profiles.ToList(), SelectedServerId = model.SelectedProfile?.Id }; }
             finally { changingProfile = false; }
-            ProfileName.Text = InstallFolder.Text = DataFolder.Text = BackupFolder.Text = "";
-            OwnerId.Text = GameServerName.Text = WorldName.Text = AdminPassword.Text = WorldPassword.Text = "";
-            model.Backups.Clear(); LoadProfile(); ShowPage(WorkspacePage.Servers); model.Notice = "Server disconnected. Server files and backups are preserved.";
+            LoadProfile(); ShowPage(WorkspacePage.Servers); model.Notice = "Server disconnected. Server files and backups are preserved.";
         }
         catch (Exception error) { model.Notice = error.Message; model.ReportError("Request needs attention", error.Message); }
+        finally { model.WritingProfile = false; }
     }
     private void OpenBackupFolder(object? sender, RoutedEventArgs e) { if (model.SelectedProfile is { } p) OpenPath(p.BackupPath); }
     private void OpenServerLog(object? sender, RoutedEventArgs e) { if (model.SelectedProfile is { } p) OpenPath(p.LogPath); }
@@ -542,7 +558,13 @@ public partial class MainWindow : Window
         var p = model.SelectedProfile;
         if (p is null) { model.Diagnostics = "No server is connected."; return; }
         if (Program.Demo) { model.Diagnostics = "Demo workspace. No real server is inspected."; return; }
-        try { var state = await service!.ObserveAsync(p); model.Diagnostics = $"OS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\nLauncher: {(File.Exists(p.Launcher) ? "Found" : "Missing")}\nSave data: {(Directory.Exists(p.SavedPath) ? "Found" : "Missing")}\nConfig: {(File.Exists(p.ConfigPath) ? "Found" : "Missing")}\nInstalled build: {steam!.InstalledBuild(p) ?? "Unknown"}\nFree space: {DiskSpace(p.InstallPath)}\nProcess access: {(state.Accessible ? "OK" : "Unavailable")}\nPlayer activity: {state.ActivityReason}\nBackup folder: {p.BackupPath}\nWorkspace: {Program.DataDirectory}"; }
-        catch (Exception error) { model.Diagnostics = error.Message; }
+        try
+        {
+            var state = await service!.ObserveAsync(p, closing.Token);
+            var build = service.Servers.FirstOrDefault(s => s.Id == p.Id)?.Build;
+            var text = await Task.Run(() => $"OS: {System.Runtime.InteropServices.RuntimeInformation.OSDescription}\nLauncher: {(File.Exists(p.Launcher) ? "Found" : "Missing")}\nSave data: {(Directory.Exists(p.SavedPath) ? "Found" : "Missing")}\nConfig: {(File.Exists(p.ConfigPath) ? "Found" : "Missing")}\nInstalled build: {build ?? "Unknown"}\nFree space: {DiskSpace(p.InstallPath)}\nProcess access: {(state.Accessible ? "OK" : "Unavailable")}\nPlayer activity: {state.ActivityReason}\nBackup folder: {p.BackupPath}\nWorkspace: {Program.DataDirectory}", closing.Token);
+            if (model.SelectedProfile?.Id == p.Id) model.Diagnostics = text;
+        }
+        catch (Exception error) { if (model.SelectedProfile?.Id == p.Id) model.Diagnostics = error.Message; }
     }
 }

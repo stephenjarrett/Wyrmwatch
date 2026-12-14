@@ -18,21 +18,34 @@ jobs:
           - os: ubuntu-latest
             runtime: linux-x64
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-      - name: Release policy and fault checks (offline)
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Isolate release verification dependencies
+        shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check -r tests/release/requirements.txt
-          python -m unittest discover -s tests/release -v
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m venv "$env:RUNNER_TEMP/release-python"
+          $bin = if ($IsWindows) { 'Scripts' } else { 'bin' }
+          $tools = Join-Path $env:RUNNER_TEMP "release-python/$bin"
+          & "$tools/python" -m pip install --disable-pip-version-check --only-binary=:all: -r tests/release/requirements.txt
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
+      - name: Release policy and fault checks (offline)
+        run: python -m unittest discover -s tests/release -v
       - name: Core and UI smoke checks
         shell: pwsh
         run: |
-          dotnet test tests/Wyrmwatch.Core.Tests -c Release
+          dotnet test tests/Wyrmwatch.Core.Tests -c Release -- RunConfiguration.TreatNoTestsAsError=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet test tests/Wyrmwatch.Desktop.Tests -c Release
+          dotnet test tests/Wyrmwatch.Desktop.Tests -c Release -- RunConfiguration.TreatNoTestsAsError=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Build portable app
         shell: pwsh
@@ -46,10 +59,10 @@ jobs:
       - name: Verify published Linux desktop rendering
         if: runner.os == 'Linux'
         run: xvfb-run -a bash scripts/test-linux-desktop.sh "$PWD/dist/linux-x64" "$PWD/dist/linux-desktop-smoke.png"
-      - name: Package downloads and installer
-        run: |
-          python scripts/package.py ${{ matrix.runtime }}
-          python scripts/package-installers.py ${{ matrix.runtime }}
+      - name: Package portable download
+        run: python scripts/package.py ${{ matrix.runtime }}
+      - name: Build installer
+        run: python scripts/package-installers.py ${{ matrix.runtime }}
       - name: Install update signing tool
         if: runner.os == 'Windows' && github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
         shell: pwsh
@@ -100,12 +113,12 @@ jobs:
               Copy-Item -LiteralPath $result.FullName -Destination "dist/installer-diagnostics/$($result.Directory.Name)-$($result.Name)"
             }
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Windows' && failure()
         with:
           name: installer-diagnostics
           path: dist/installer-diagnostics/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: runner.os == 'Linux'
         with:
           name: Linux-desktop-smoke
@@ -117,11 +130,12 @@ jobs:
         env:
           SPARKLE_PRIVATE_KEY: ${{ secrets.WYRM_WATCH_UPDATE_SIGNING_KEY }}
         run: ./scripts/sign-update-catalog.ps1 -Tool "$env:RUNNER_TEMP/netsparkle/netsparkle-generate-appcast.exe"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Wyrmwatch-${{ matrix.runtime }}
           path: dist/${{ matrix.runtime }}/
-      - uses: actions/upload-artifact@v4
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: downloads-${{ matrix.runtime }}
           path: |
@@ -138,10 +152,11 @@ jobs:
     if: >-
       needs.build.result == 'success' && github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       actions: write
     steps:
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           retries: 0
           script: |

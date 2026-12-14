@@ -27,6 +27,38 @@ public class ServerCreationTests
     }
 
     [Fact]
+    public void UnreadableBuildDoesNotBlockOtherServerStatusOrPermitAnUnverifiedBuild()
+    {
+        using var f = new Fixture();
+        var store = new JsonStore(Path.Combine(f.Root, "workspace"));
+        var other = Plan(f).Profile;
+        store.Write("settings.json", new ManagerSettings { Servers = [f.Profile, other] });
+        var steam = new SteamClient(Path.Combine(f.Root, "tools"));
+        static string Manifest(ServerProfile p) => Path.Combine(p.InstallPath, "steamapps", "appmanifest_4019830.acf");
+        AtomicFile.Write(Manifest(f.Profile), "\"AppState\" { \"appid\" \"4019830\" \"buildid\" \"5678\" }");
+        AtomicFile.Write(Manifest(other), "\"AppState\" { \"appid\" \"4019830\" \"buildid\" \"1234\" }");
+        using var locked = File.Open(Manifest(f.Profile), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Throws<IOException>(() => steam.InstalledBuild(f.Profile));
+        var status = new ManagerHost(store, new StoppedRuntime(), steam).Status();
+        Assert.Null(status.Servers.Single(p => p.Id == f.Profile.Id).Build);
+        Assert.Equal("1234", status.Servers.Single(p => p.Id == other.Id).Build);
+    }
+
+    [Fact]
+    public async Task IncompleteCreateRequestsLeaveAgentAvailableForRetry()
+    {
+        using var f = new Fixture(); var steam = new Installer();
+        var host = new ManagerHost(new(Path.Combine(f.Root, "workspace")), new StoppedRuntime(), steam);
+        var plan = Plan(f);
+        await Assert.ThrowsAsync<ArgumentException>(() => host.CreateServerAsync(new(null!, plan.Configuration.ToDictionary())));
+        await Assert.ThrowsAsync<ArgumentException>(() => host.CreateServerAsync(new(plan.Profile, null!)));
+        Assert.False(host.Busy);
+        Assert.Equal(0, steam.Calls);
+        await host.SaveProfileAsync(f.Profile);
+        Assert.Equal(f.Profile, Assert.Single(host.Settings.Servers));
+    }
+
+    [Fact]
     public async Task CreationInstallsAndConfiguresWithoutStartingOrChangingAnExistingWorld()
     {
         using var f = new Fixture();

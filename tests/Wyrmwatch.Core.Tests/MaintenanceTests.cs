@@ -21,6 +21,19 @@ public class MaintenanceTests
         Assert.Equal(2, runtime.Starts);
     }
     [Fact]
+    public async Task LinkedConfigurationCannotSupplyACachedPasswordOrStartTheServer()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var f = new Fixture(); var runtime = new Runtime(); var store = new JsonStore(f.Root);
+        var external = Path.Combine(f.Root, "external.ini");
+        File.Move(f.Profile.ConfigPath, external);
+        File.CreateSymbolicLink(f.Profile.ConfigPath, external);
+        var service = new MaintenanceService(runtime, new Steam(), new(), store);
+        await Assert.ThrowsAsync<IOException>(() => service.StartAsync(f.Profile));
+        Assert.Null(new AdminPasswordStore(store).Read(f.Profile));
+        Assert.Equal(0, runtime.Starts);
+    }
+    [Fact]
     public async Task ExplicitPasswordEditWinsOverRetainedPassword()
     {
         using var f = new Fixture(); var runtime = new Runtime();
@@ -48,7 +61,15 @@ public class MaintenanceTests
     {
         public ServerSnapshot State = ServerSnapshot.Offline;
         public int Starts, Stops; public bool FailStop;
-        public Task<ServerSnapshot> InspectAsync(ServerProfile p, CancellationToken t = default) => Task.FromResult(State);
+        public string? UnreadableId;
+        public bool StopAfterInspection;
+        public Task<ServerSnapshot> InspectAsync(ServerProfile p, CancellationToken t = default)
+        {
+            if (p.Id == UnreadableId) throw new IOException("Inspection failed.");
+            var snapshot = State;
+            if (StopAfterInspection) State = ServerSnapshot.Offline;
+            return Task.FromResult(snapshot);
+        }
         public Task StartAsync(ServerProfile p, CancellationToken t = default) { Starts++; State = State with { Running = true }; return Task.CompletedTask; }
         public Task StopAsync(ServerProfile p, CancellationToken t = default) { Stops++; if (FailStop) throw new IOException("Shutdown refused"); State = ServerSnapshot.Offline; return Task.CompletedTask; }
     }
@@ -87,6 +108,33 @@ public class MaintenanceTests
         using var f = new Fixture(); var runtime = new Runtime(); var steam = new Steam(); var engine = new BackupEngine();
         var service = new MaintenanceService(runtime, steam, engine, new(f.Root));
         Assert.Contains("200", await service.UpdateAsync(f.Profile)); Assert.Equal(1, steam.Installs); Assert.Equal(0, runtime.Starts); Assert.Single(engine.List(f.Profile));
+    }
+    [Fact] public async Task FailedObservationRestartsTheEmptyInterval()
+    {
+        using var f = new Fixture(); var clock = new Clock(); var steam = new Steam();
+        var runtime = new Runtime { State = ServerSnapshot.Offline with { Running = true } };
+        var service = new MaintenanceService(runtime, steam, new(), new(f.Root), clock);
+        for (var i = 0; i <= 12; i++) { await service.ObserveAsync(f.Profile); clock.Now = clock.Now.AddSeconds(5); }
+        Assert.Null(service.Deferral(f.Profile, runtime.State, clock.Now));
+        runtime.UnreadableId = f.Profile.Id;
+        await Assert.ThrowsAsync<IOException>(() => service.ObserveAsync(f.Profile));
+        runtime.UnreadableId = null;
+        Assert.StartsWith("Waiting", await service.UpdateAsync(f.Profile, true));
+        Assert.Equal(0, runtime.Stops);
+        Assert.Equal(0, steam.Installs);
+    }
+    [Fact] public async Task ExternalStopDuringBackupNeverRestartsTheServer()
+    {
+        using var f = new Fixture(); var clock = new Clock(); var steam = new Steam();
+        var runtime = new Runtime { State = ServerSnapshot.Offline with { Running = true } };
+        var service = new MaintenanceService(runtime, steam, new(), new(f.Root), clock);
+        for (var i = 0; i <= 12; i++) { await service.ObserveAsync(f.Profile); clock.Now = clock.Now.AddSeconds(5); }
+        runtime.StopAfterInspection = true;
+        Assert.StartsWith("Waiting", await service.UpdateAsync(f.Profile, true));
+        Assert.Single(new BackupEngine().List(f.Profile));
+        Assert.Equal(0, runtime.Starts);
+        Assert.Equal(0, runtime.Stops);
+        Assert.Equal(0, steam.Installs);
     }
     [Fact] public async Task EmptyWindowUsesStableProcessIdentityButResetsForAReplacementProcess()
     {
@@ -172,5 +220,38 @@ public class MaintenanceTests
         var reopened = new MaintenanceService(new Runtime(), new Steam(), engine, new(f.Root), clock);
         Assert.Equal(due, reopened.Schedule(p.Id).NextBackup);
         await reopened.TickAsync([p]); await reopened.TickAsync([p]); Assert.Single(engine.List(p));
+    }
+    [Fact] public async Task ScheduledBackupWaitsForKnownActivityAndIdleTicksDoNotRewriteDeadlines()
+    {
+        using var f = new Fixture(); var clock = new Clock(); var engine = new BackupEngine();
+        var p = f.Profile with { AutoBackup = true, BackupHours = 1 };
+        var runtime = new Runtime { State = ServerSnapshot.Offline with { Running = true, Players = null } };
+        var service = new MaintenanceService(runtime, new Steam(), engine, new(f.Root), clock);
+        await service.TickAsync([p]);
+        await service.TickAsync([p]);
+        Assert.False(File.Exists(Path.Combine(f.Root, "schedules.json.bak")));
+        clock.Now = clock.Now.AddHours(1);
+        await service.TickAsync([p]);
+        Assert.Empty(engine.List(p));
+        Assert.Equal("Deferred", Assert.Single(service.History.Snapshot()).Status);
+        Assert.Equal(clock.Now.AddMinutes(5), service.Schedule(p.Id).NextBackup);
+        runtime.State = ServerSnapshot.Offline;
+        clock.Now = clock.Now.AddMinutes(5);
+        await service.TickAsync([p]);
+        Assert.Equal("Scheduled backup", Assert.Single(engine.List(p)).Manifest.Reason);
+    }
+    [Fact] public async Task InspectionFailureDoesNotBlockAnotherServersScheduledBackup()
+    {
+        using var f = new Fixture(); using var other = new Fixture();
+        var clock = new Clock(); var engine = new BackupEngine();
+        var first = f.Profile with { AutoBackup = true }; var second = other.Profile with { AutoBackup = true };
+        var runtime = new Runtime { UnreadableId = first.Id };
+        var service = new MaintenanceService(runtime, new Steam(), engine, new(f.Root), clock);
+        await service.TickAsync([first, second]);
+        clock.Now = clock.Now.AddDays(1);
+        await service.TickAsync([first, second]);
+        Assert.Empty(engine.List(first));
+        Assert.Equal(clock.Now.AddMinutes(15), service.Schedule(first.Id).NextBackup);
+        Assert.Single(engine.List(second));
     }
 }

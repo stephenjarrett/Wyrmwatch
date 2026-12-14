@@ -95,8 +95,8 @@ class FakeGh:
                         head_branch="v" + VERSION if package else "master",
                         head_repository={"full_name": "foreign/repo" if self.foreign_repository else REPOSITORY},
                         path=".github/workflows/release.yml" if package else ".github/workflows/build.yml",
-                        status="in_progress" if package else "completed",
-                        conclusion=None if package else ("failure" if self.failed_master else "success"))
+                        status="completed",
+                        conclusion="failure" if (self.failed_packages if package else self.failed_master) else "success")
         if path in ("/actions/runs/1/jobs?per_page=100", "/actions/runs/2/jobs?per_page=100",
                     "/actions/runs/3/jobs?per_page=100"):
             package = "/2/" in path
@@ -304,6 +304,18 @@ class ReleaseTests(unittest.TestCase):
                     release.Manager(api, REPOSITORY, VERSION, HEAD, "Notes").prepare(1)
                 self.assertEqual([], api.mutations)
 
+    def test_truncated_artifact_inventory_cannot_prepare_draft(self):
+        original = self.api.api
+        def truncated(path, *args):
+            result = original(path, *args)
+            if "/artifacts?" in path:
+                result["total_count"] += 1
+            return result
+        with patch.object(self.api, "api", side_effect=truncated):
+            with self.assertRaisesRegex(release.ReleaseError, "Incomplete artifact"):
+                self.manager.prepare(1)
+        self.assertEqual([], self.api.mutations)
+
     def test_package_checksum_mismatch_blocks_mutation(self):
         blob = self.api.blobs[1]
         with zipfile.ZipFile(io.BytesIO(blob)) as zipped:
@@ -395,6 +407,26 @@ class WorkflowPolicyTests(unittest.TestCase):
     def load(self, name):
         return yaml.load((ROOT / ".github/workflows" / name).read_text(), Loader=yaml.BaseLoader)
 
+    def test_actions_are_pinned_and_checkout_drops_credentials(self):
+        for name in ("build.yml", "release.yml", "release-handoff.yml"):
+            for job in self.load(name)["jobs"].values():
+                for step in job["steps"]:
+                    if "uses" in step:
+                        self.assertRegex(step["uses"], r"^actions/[a-z-]+@[0-9a-f]{40}$")
+                        if step["uses"].startswith("actions/checkout@"):
+                            self.assertEqual("false", step["with"]["persist-credentials"])
+
+    def test_only_trusted_master_build_can_sign_downloads(self):
+        key = "WYRM_WATCH_UPDATE_SIGNING_KEY"
+        for name in ("release.yml", "release-handoff.yml"):
+            self.assertNotIn(key, str(self.load(name)))
+        workflow = self.load("build.yml")
+        self.assertEqual(1, str(workflow).count(key))
+        signer, = (s for s in workflow["jobs"]["build"]["steps"] if key in str(s))
+        self.assertIn("sign-update-catalog.ps1", signer["run"])
+        self.assertEqual("runner.os == 'Windows' && github.ref == 'refs/heads/master' && "
+                         "github.event_name != 'pull_request'", signer["if"])
+
     def test_writer_and_packages_use_separate_non_cancelling_locks(self):
         draft = self.load("release-handoff.yml"); public = self.load("release.yml")
         trigger = draft["on"]["workflow_run"]
@@ -421,6 +453,7 @@ class WorkflowPolicyTests(unittest.TestCase):
         self.assertIn("$env:APPROVED_SHA", step["run"])
         self.assertIn("inputs.source_sha", step["env"]["APPROVED_SHA"])
         self.assertIn("inputs.source_sha", workflow["run-name"])
+        self.assertIs(step, workflow["jobs"]["package"]["steps"][1])
         self.assertEqual({"contents": "read"}, workflow["permissions"])
         self.assertNotIn("publish", workflow["jobs"])
         self.assertEqual(["package", "notify-handoff"], list(workflow["jobs"]))

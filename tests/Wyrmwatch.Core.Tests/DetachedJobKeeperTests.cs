@@ -7,8 +7,8 @@ public class DetachedJobKeeperTests
     [Fact]
     public void ImmutableCacheSurvivesSourceReplacementAndRejectsTampering()
     {
-        var root = Path.Combine(Path.GetTempPath(), "wyrmwatch-keeper-cache-" + Guid.NewGuid().ToString("N"));
-        var app = Path.Combine(root, "app"); var workspace = Path.Combine(root, "workspace");
+        var root = Directory.CreateTempSubdirectory("ww-cache-").FullName;
+        var app = Path.Combine(root, "app"); var workspace = Path.Combine(root, "ws");
         Directory.CreateDirectory(app); Directory.CreateDirectory(workspace);
         try
         {
@@ -35,8 +35,7 @@ public class DetachedJobKeeperTests
     [Fact]
     public void MissingOrOversizedSourceDoesNotCreateExecutableCache()
     {
-        var root = Path.Combine(Path.GetTempPath(), "wyrmwatch-keeper-invalid-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(root);
+        var root = Directory.CreateTempSubdirectory("ww-bad-").FullName;
         try
         {
             var signal = Path.Combine(root, "Wyrmwatch.Signal.exe"); var workspace = Path.Combine(root, "workspace");

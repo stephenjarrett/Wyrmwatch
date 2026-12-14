@@ -18,7 +18,7 @@ public sealed class AppUpdates(Func<HttpClient>? createClient = null, bool insta
     private static HttpClient Client()
     {
         var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(15) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Wyrmwatch/0.2.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd($"Wyrmwatch/{typeof(AppUpdates).Assembly.GetName().Version!.ToString(3)}");
         client.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         return client;
     }
@@ -33,7 +33,8 @@ public sealed class AppUpdates(Func<HttpClient>? createClient = null, bool insta
         var asset = root.GetProperty("assets").EnumerateArray().FirstOrDefault(a => a.GetProperty("name").GetString() == name);
         if (asset.ValueKind == JsonValueKind.Undefined) throw new IOException("The release does not contain a package for this platform.");
         var download = asset.GetProperty("browser_download_url").GetString() ?? "";
-        if (!Uri.TryCreate(download, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host != "github.com" || !uri.AbsolutePath.StartsWith("/" + Repository + "/releases/download/", StringComparison.Ordinal)) throw new IOException("The update download is not from the official repository.");
+        if (download != $"https://github.com/{Repository}/releases/download/{tag}/{name}")
+            throw new IOException("The update download does not match the official release and platform.");
         var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
         if (!digest.StartsWith("sha256:", StringComparison.Ordinal) || digest.Length != 71 || !digest[7..].All(Uri.IsHexDigit)) throw new IOException("This release has no valid SHA-256 digest. Automatic download is unavailable.");
         var bytes = asset.GetProperty("size").GetInt64(); if (bytes <= 0 || bytes > DownloadLimit) throw new IOException("The release package has an unsupported size.");
@@ -52,7 +53,6 @@ public sealed class AppUpdates(Func<HttpClient>? createClient = null, bool insta
                     throw new IOException("The signed update catalog metadata is invalid.");
                 return new(url, hash[7..], length);
             }
-            if (download != $"https://github.com/{Repository}/releases/download/{tag}/{name}") throw new IOException("The update installer does not match this release.");
             catalog = new(CatalogAsset("Wyrmwatch-update.json", 64 * 1024), CatalogAsset("Wyrmwatch-update.json.sig", 1024));
         }
         return new(version.ToString(), root.GetProperty("body").GetString() ?? "", $"https://github.com/{Repository}/releases/tag/{Uri.EscapeDataString(tag)}", download, digest[7..], bytes, catalog);

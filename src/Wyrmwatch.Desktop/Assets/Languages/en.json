@@ -2,6 +2,19 @@
   "Id": "en",
   "Name": "English",
   "Strings": {
+    "Ui.a20cbbbd03be": "SERVERS",
+    "Ui.9ce1051c5d63": "APPLICATION",
+    "Ui.61e8d44ad423": "Get started",
+    "Ui.a100ed60b842": "Operation history · all servers",
+    "Ui.d8f6f730c1ec": "Manager log · all servers",
+    "Ui.9072ecff7245": "Server tools",
+    "Ui.f23589f563dc": "Server controls",
+    "Ui.7bf3d049dddc": "Application navigation",
+    "Ui.6fb2a189d815": "Switch server",
+    "Ui.470e7ee2a579": "Discard unsaved changes?",
+    "Ui.2c900860e86c": "Discard and switch",
+    "Ui.d85a0c99c775": "Server diagnostics",
+    "Ui.19766ed6ccb2": "Cancel",
     "Ui.720ff4160412": "Copy path",
     "Ui.688d0d5e8a9a": "Copy save path",
     "Ui.ee9ce5741dd7": "Restore recovery required",
@@ -207,6 +220,15 @@
     "Ui.297ef4c79b4b": "Reduce motion",
     "Ui.c12d62ac8052": "Keeps feedback immediate and turns off optional hover transitions. Enabled by default.",
     "Ui.d0dd93a5b58d": "Automatic maintenance is opt-in. Save changes to apply these settings. Verify your world before enabling maintenance.",
-    "Ui.0eace834cc83": "Create a server or import a world save into a new managed installation. The source world stays unchanged."
+    "Ui.0eace834cc83": "Create a server or import a world save into a new managed installation. The source world stays unchanged.",
+    "Ui.79331150dadc": "Set up your first server",
+    "Ui.74e492d5d0df": "Before you start",
+    "Ui.da68c45cf6d3": "Your player ID",
+    "Ui.2aeb84321311": "Use your Dragonwilds Player ID to give yourself owner access.",
+    "Ui.360ce97a5c29": "Separate folders",
+    "Ui.6a72102a8807": "Each server gets its own files. Imports copy your save and leave the original in place.",
+    "Ui.0055b270756e": "You decide when",
+    "Ui.42fca4653121": "Setup leaves the server stopped. Scheduled backups and updates start off disabled.",
+    "Ui.efe36c2b8d25": "Retry loading settings"
   }
 }
