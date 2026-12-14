@@ -3,43 +3,180 @@
   <Window.Styles>
     <Style Selector="ScrollBar:vertical"><Setter Property="Width" Value="16" /><Setter Property="MinWidth" Value="16" /></Style>
     <Style Selector="ScrollBar:horizontal"><Setter Property="Height" Value="16" /><Setter Property="MinHeight" Value="16" /></Style>
+    <Style Selector="ListBox.switcher ListBoxItem">
+      <Setter Property="Padding" Value="12,10" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    </Style>
+    <Style Selector="Path.check"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="ListBox.switcher ListBoxItem:selected Path.check"><Setter Property="IsVisible" Value="True" /></Style>
+    <Style Selector="TextBlock.running"><Setter Property="Foreground" Value="{DynamicResource WorkspaceStatusBrush}" /></Style>
+    <Style Selector="ListBox.tabs ListBoxItem">
+      <Setter Property="Padding" Value="12,9" />
+      <Setter Property="Margin" Value="0,2,4,2" />
+      <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="ListBox.tabs.compact Path"><Setter Property="IsVisible" Value="False" /></Style>
+    <Style Selector="ListBox.tabs.compact ListBoxItem"><Setter Property="Padding" Value="10,9" /></Style>
+    <Style Selector="ListBox.nav ListBoxItem, ListBox.switcher ListBoxItem"><Setter Property="Cursor" Value="Hand" /></Style>
+    <Style Selector="TextBlock.completion"><Setter Property="Foreground" Value="{DynamicResource WorkspaceStatusBrush}" /></Style>
+    <Style Selector="TextBlock.completion.failed"><Setter Property="Foreground" Value="{DynamicResource AttentionBrush}" /></Style>
+    <Style Selector="Border.status-chip.online TextBlock"><Setter Property="Foreground" Value="{DynamicResource WorkspaceStatusBrush}" /></Style>
   </Window.Styles>
-  <Grid ColumnDefinitions="224,*" Background="{DynamicResource CanvasBrush}">
+  <Grid ColumnDefinitions="246,*" Background="{DynamicResource CanvasBrush}">
     <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
-      <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16,28,16,20">
+      <Grid RowDefinitions="Auto,Auto,*,Auto,Auto,Auto" Margin="16,24,16,18">
         <StackPanel Orientation="Horizontal" Spacing="12" Margin="8,0,0,30">
-          <Border Background="#8A78F0" CornerRadius="11" Width="38" Height="38"><TextBlock Text="W" FontSize="22" FontWeight="Bold" Foreground="#181321" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <Border Background="#B6A3FF" CornerRadius="12" Width="40" Height="40">
+            <Path Width="28" Height="23" Stretch="Fill" VerticalAlignment="Center" HorizontalAlignment="Center" Fill="#1B1433" Data="M40 58h30l19 99 23-81h32l23 81 19-99h30l-34 140h-31l-23-79-23 79H74z" /></Border>
           <StackPanel VerticalAlignment="Center" Spacing="2"><TextBlock Text="Wyrmwatch" FontSize="19" FontWeight="SemiBold" /><TextBlock Text="DRAGONWILDS" Classes="eyebrow" FontSize="9" /></StackPanel>
         </StackPanel>
-        <TextBlock Grid.Row="1" Text="{DynamicResource Ui.5493ff8e9397}" Classes="eyebrow" Margin="14,0,0,12" />
-        <ListBox Grid.Row="2" x:Name="Navigation" Classes="nav" SelectedIndex="0" SelectionChanged="Navigate">
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="◈" Width="18" /><TextBlock Text="{DynamicResource Ui.68d7beb6df59}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="⚒" Width="18" /><TextBlock Text="{DynamicResource Ui.3e8fb11efc9e}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="⌁" Width="18" /><TextBlock Text="{DynamicResource Ui.e89b30aa1dc3}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="◷" Width="18" /><TextBlock Text="{DynamicResource Ui.d909750b1bbb}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="▣" Width="18" /><TextBlock Text="{DynamicResource Ui.3334fee2c77f}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="☷" Width="18" /><TextBlock Text="{DynamicResource Ui.38da1505ca83}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="⚙" Width="18" /><TextBlock Text="{DynamicResource Ui.74a883a037bc}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="?" Width="18" /><TextBlock Text="{DynamicResource Ui.b9ff3407124b}" /></StackPanel></ListBoxItem>
-          <ListBoxItem><StackPanel Orientation="Horizontal" Spacing="14"><TextBlock Text="↓" Width="18" /><TextBlock Text="{DynamicResource Ui.5808deaecd58}" /></StackPanel></ListBoxItem>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="10,0,10,8">
+          <TextBlock Text="{DynamicResource Ui.a20cbbbd03be}" Classes="eyebrow" VerticalAlignment="Center" />
+          <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource ButtonSurfaceBrush}" Padding="7,2">
+            <TextBlock Text="{Binding Profiles.Count}" Classes="muted" FontSize="12" />
+          </Border>
+        </Grid>
+        <ListBox Grid.Row="2" x:Name="ServersList" Classes="servers switcher" Background="Transparent" BorderThickness="0"
+                 AutomationProperties.Name="{DynamicResource Ui.6fb2a189d815}" IsVisible="{Binding HasServer}"
+                 ItemsSource="{Binding ServerRows}" SelectedItem="{Binding HighlightedServer, Mode=OneWay}"
+                 SelectionChanged="ServerRowSelected" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Description}">
+                <StackPanel Spacing="5">
+                  <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
+                    <TextBlock Text="{Binding StatusIcon}" Classes="muted" Classes.running="{Binding Running}" FontSize="12" />
+                    <TextBlock Grid.Column="1" Text="{Binding Status}" Classes="muted" Classes.running="{Binding Running}" FontSize="12" />
+                    <TextBlock Grid.Column="2" Text="{Binding Folder, StringFormat='·  {0}'}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </StackPanel>
+                <Path Grid.Column="1" Classes="glyph check" Data="M4 10L8 14 16 6" StrokeThickness="2" />
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
         </ListBox>
-        <StackPanel Grid.Row="3" Spacing="12" Margin="8,0">
-          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,0,0,4" />
-          <TextBlock Text="{DynamicResource Ui.64d923c20eab}" Classes="muted" FontSize="11" />
+        <StackPanel Grid.Row="2" IsVisible="{Binding NoServer}" Margin="10,5">
+          <TextBlock Text="{DynamicResource Ui.7846930c4f25}" Classes="muted" IsVisible="{Binding IsServerPage}" />
         </StackPanel>
+        <Button Grid.Row="2" x:Name="WelcomeLink" VerticalAlignment="Top" HorizontalAlignment="Stretch" IsVisible="{Binding ShowWelcomeLink}"
+                Content="{DynamicResource Ui.61e8d44ad423}" Click="GoServers" />
+        <StackPanel Grid.Row="3" Spacing="8" Margin="0,14,0,20">
+          <TextBlock Text="{DynamicResource Ui.8f06f076d540}" IsVisible="{Binding HasServer}" Classes="muted" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,4" />
+          <Button x:Name="CreateServerButton" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="{DynamicResource Ui.7410fc519703}" Click="NewServer" IsEnabled="{Binding CanManage}" />
+          <Button x:Name="ImportServerButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                  Content="{DynamicResource Ui.6c597d997629}" Click="ConnectServer" IsEnabled="{Binding CanManage}" />
+        </StackPanel>
+        <StackPanel Grid.Row="4">
+          <Border Height="1" Background="{DynamicResource LineBrush}" Margin="4,0,4,18" />
+          <TextBlock Text="{DynamicResource Ui.9ce1051c5d63}" Classes="eyebrow" Margin="12,0,0,6" />
+          <ListBox x:Name="AppNavigation" Classes="nav" AutomationProperties.Name="{DynamicResource Ui.7bf3d049dddc}" SelectionChanged="Navigate">
+            <ListBoxItem x:Name="AppSettingsLink" AutomationProperties.Name="{DynamicResource Ui.74a883a037bc}">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="M8.5 2H11.5L12.2 4.1 14 5 16 4.4 17.8 7.5 16.2 9V11L17.8 12.5 16 15.6 14 15 12.2 16 11.5 18H8.5L7.8 16 6 15 4 15.6 2.2 12.5 3.8 11V9L2.2 7.5 4 4.4 6 5 7.8 4.1Z M7 10a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" />
+                <TextBlock Text="{DynamicResource Ui.74a883a037bc}" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="AppUpdatesLink" AutomationProperties.Name="{DynamicResource Ui.5808deaecd58}">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="M10 2V12 M6 8L10 12 14 8 M3 12V16Q3 17 4 17H16Q17 17 17 16V12" />
+                <TextBlock Text="{DynamicResource Ui.5808deaecd58}" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="ActivityLink" AutomationProperties.Name="{DynamicResource Ui.38da1505ca83}">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="M1.5 10H5L8 3 12 17 15 10H18.5" />
+                <TextBlock Text="{DynamicResource Ui.38da1505ca83}" />
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem x:Name="HelpLink" AutomationProperties.Name="{DynamicResource Ui.b9ff3407124b}">
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Path Data="M2 10a8 8 0 1 0 16 0a8 8 0 1 0 -16 0 M7.5 7.6C7.5 4 13 4.4 12.5 7.6 12.3 9.2 10 9.4 10 11 M10 14V14.2" />
+                <TextBlock Text="{DynamicResource Ui.b9ff3407124b}" />
+              </StackPanel>
+            </ListBoxItem>
+          </ListBox>
+        </StackPanel>
+        <TextBlock Grid.Row="5" Text="{DynamicResource Ui.64d923c20eab}" Classes="muted" FontSize="11" Margin="12,14,0,0" />
       </Grid>
     </Border>
-    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" Margin="34,28,34,18">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" Margin="0,0,0,26">
-        <TextBlock Text="{Binding PageTitle}" Classes="heading" TextWrapping="Wrap" VerticalAlignment="Center" />
-        <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding ShowServerPicker}">
-          <TextBlock Text="{DynamicResource Ui.aef7de28d529}" Classes="muted" FontSize="11" />
-        <ComboBox Width="230" IsEnabled="{Binding CanManage}" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile, Mode=OneWay}" PlaceholderText="{DynamicResource Ui.5b428863326e}" SelectionChanged="ServerSelected">
-          <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-        </ComboBox>
-        </StackPanel>
-      </Grid>
-      <StackPanel Grid.Row="1" Spacing="12" Margin="0,0,0,16">
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*,Auto" Margin="26,22,20,14">
+      <StackPanel Margin="0,0,10,0">
+        <TextBlock Text="{Binding PageTitle}" IsVisible="{Binding !ShowServerHeader}" Classes="heading" TextWrapping="Wrap" />
+        <Border x:Name="ServerHeader" Background="{DynamicResource BannerBrush}" BorderBrush="{DynamicResource BannerLineBrush}"
+                BorderThickness="1" CornerRadius="16" ClipToBounds="True" IsVisible="{Binding ShowServerHeader}">
+          <Grid MinHeight="136">
+            <Grid ColumnDefinitions="*,.85*" IsHitTestVisible="False">
+              <local:WatchLandscape Grid.Column="1">
+                <local:WatchLandscape.OpacityMask>
+                  <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                    <GradientStop Offset="0" Color="Transparent" />
+                    <GradientStop Offset=".42" Color="Black" />
+                  </LinearGradientBrush>
+                </local:WatchLandscape.OpacityMask>
+              </local:WatchLandscape>
+            </Grid>
+            <Grid ColumnDefinitions="1.45*,*" Margin="24,20">
+              <StackPanel VerticalAlignment="Center" Spacing="8">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <TextBlock Text="{DynamicResource Ui.d441a8c4efe6}" Classes="eyebrow" VerticalAlignment="Center" />
+                  <Border Classes="status-chip" Classes.online="{Binding ShowStop}" Classes.attention="{Binding InspectionUnknown}" Padding="9,3">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <TextBlock Text="{Binding StatusChipIcon}" FontSize="12" />
+                      <TextBlock Text="{Binding StatusChipText}" FontSize="12" FontWeight="SemiBold" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+                <TextBlock x:Name="ActiveServerName" Text="{Binding ServerName}" Classes="heading" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ServerName}" />
+                <TextBlock Text="{Binding ServerLocation}" ToolTip.Tip="{Binding ServerPath}" Classes="muted" TextTrimming="CharacterEllipsis" FontSize="13" />
+              </StackPanel>
+            </Grid>
+          </Grid>
+        </Border>
+        <ListBox x:Name="Navigation" Classes="nav tabs" Margin="0,12,0,0" IsVisible="{Binding ShowServerHeader}"
+                 AutomationProperties.Name="{DynamicResource Ui.9072ecff7245}" SelectionChanged="Navigate" SizeChanged="ResizeNavigation"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+          <ListBox.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBoxItem x:Name="OverviewLink" AutomationProperties.Name="{DynamicResource Ui.d4b1ea5708dd}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M2 2H8V8H2Z M12 2H18V8H12Z M2 12H8V18H2Z M12 12H18V18H12Z" />
+              <TextBlock Text="{DynamicResource Ui.d4b1ea5708dd}" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem x:Name="ResourcesLink" AutomationProperties.Name="{DynamicResource Ui.e89b30aa1dc3}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M2 3V17H18 M6 13V9 M11 13V4 M16 13V7" />
+              <TextBlock Text="{DynamicResource Ui.e89b30aa1dc3}" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem x:Name="GameLogLink" AutomationProperties.Name="{DynamicResource Ui.e3a5d3ab99e5}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M3 2.5H17V17.5H3Z M6.5 6.5L9.5 9.5 6.5 12.5 M11.5 12.5H14" />
+              <TextBlock Text="{DynamicResource Ui.e3a5d3ab99e5}" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem x:Name="BackupsLink" AutomationProperties.Name="{DynamicResource Ui.3334fee2c77f}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M2 3H18V7H2Z M3.5 7V16Q3.5 17 4.5 17H15.5Q16.5 17 16.5 16V7 M8 10.5H12" />
+              <TextBlock Text="{DynamicResource Ui.3334fee2c77f}" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem x:Name="AutomationLink" AutomationProperties.Name="{DynamicResource Ui.d909750b1bbb}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M2 10a8 8 0 1 0 16 0a8 8 0 1 0 -16 0 M10 5V10L14 12" />
+              <TextBlock Text="{DynamicResource Ui.d909750b1bbb}" />
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem x:Name="ServerSettingsLink" AutomationProperties.Name="{DynamicResource Ui.3e8fb11efc9e}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="M2 5H5 M9 5H18 M2 10H11 M15 10H18 M2 15H6 M10 15H18 M5 5a2 2 0 1 1 4 0a2 2 0 1 1 -4 0 M11 10a2 2 0 1 1 4 0a2 2 0 1 1 -4 0 M6 15a2 2 0 1 1 4 0a2 2 0 1 1 -4 0" />
+              <TextBlock Text="{DynamicResource Ui.3e8fb11efc9e}" />
+            </StackPanel>
+          </ListBoxItem>
+        </ListBox>
+      </StackPanel>
+      <StackPanel Grid.Row="1" Spacing="12" Margin="0,10,10,14" MaxHeight="242">
         <Border x:Name="OperationCard" Classes="card" Padding="16" IsVisible="{Binding OperationActive}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16"><TextBlock Text="{Binding OperationTitle}" FontWeight="SemiBold" /><Button Grid.Column="1" Content="{DynamicResource Ui.e268c297c037}" Click="GoActivity" Padding="10,4" /></Grid>
@@ -51,54 +188,124 @@
           </StackPanel>
         </Border>
         <Border x:Name="OperationErrorCard" Classes="card attention" Padding="16" IsVisible="{Binding HasError}">
-          <StackPanel Spacing="8"><TextBlock Text="{Binding ErrorSummary}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" /><Expander Header="Technical details"><TextBlock Text="{Binding ErrorDetail}" TextWrapping="Wrap" /></Expander><WrapPanel><Button x:Name="OperationErrorAction" Content="{Binding ErrorActionText}" Click="GoErrorDestination" Margin="0,0,8,0" /><Button Content="{DynamicResource Ui.e8722f00fcd5}" Classes="subtle" Click="DismissError" /></WrapPanel></StackPanel>
+          <StackPanel Spacing="8"><TextBlock Text="{Binding ErrorSummary}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" /><Expander Header="Technical details"><ScrollViewer MaxHeight="64"><TextBlock Text="{Binding ErrorDetail}" TextWrapping="Wrap" /></ScrollViewer></Expander><WrapPanel><Button x:Name="OperationErrorAction" Content="{Binding ErrorActionText}" Click="GoErrorDestination" Margin="0,0,8,0" /><Button Content="{DynamicResource Ui.e8722f00fcd5}" Classes="subtle" Click="DismissError" /></WrapPanel></StackPanel>
         </Border>
-        <TextBlock Text="{Binding ServerStateHint}" Classes="muted" FontSize="12" IsVisible="{Binding HasServer}" TextWrapping="Wrap" />
+        <TextBlock Text="{Binding ServerStateHint}" Classes="muted" FontSize="12" IsVisible="{Binding ShowServerHeader}" TextWrapping="Wrap" />
       </StackPanel>
-      <ScrollViewer x:Name="PageScroll" ScrollViewer.AllowAutoHide="False" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource CanvasBrush}" ClipToBounds="True">
-        <Grid>
-          <StackPanel x:Name="ServersPage" Spacing="18">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-              <TextBlock Text="{Binding ServerCount}" Classes="muted" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
-                <Button x:Name="ImportServerButton" Content="{DynamicResource Ui.6c597d997629}" Click="ConnectServer" IsEnabled="{Binding CanManage}" />
-                <Button x:Name="CreateServerButton" Classes="primary" Content="{DynamicResource Ui.7410fc519703}" Click="NewServer" IsEnabled="{Binding CanManage}" />
-              </StackPanel>
+      <ScrollViewer x:Name="PageScroll" ScrollViewer.AllowAutoHide="True" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" Background="{DynamicResource CanvasBrush}" ClipToBounds="True">
+        <Grid Margin="0,0,10,4">
+          <StackPanel x:Name="ServersPage" Spacing="16">
+            <Grid IsVisible="{Binding NoServer}">
+              <Border Background="{DynamicResource BannerBrush}" BorderBrush="{DynamicResource BannerLineBrush}" BorderThickness="1" CornerRadius="16" ClipToBounds="True">
+                <Grid ColumnDefinitions="*,1.15*" IsHitTestVisible="False">
+                  <local:WatchLandscape Grid.Column="1">
+                    <local:WatchLandscape.OpacityMask>
+                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Offset="0" Color="Transparent" />
+                        <GradientStop Offset=".42" Color="Black" />
+                      </LinearGradientBrush>
+                    </local:WatchLandscape.OpacityMask>
+                  </local:WatchLandscape>
+                </Grid>
+              </Border>
+              <Grid ColumnDefinitions="*,*" Margin="28,36,0,36">
+                <StackPanel Spacing="12">
+                  <TextBlock Text="DRAGONWILDS" Classes="eyebrow" Foreground="{DynamicResource NavSelectedTextBrush}" />
+                  <TextBlock Text="{DynamicResource Ui.79331150dadc}" FontWeight="SemiBold" FontSize="26" LetterSpacing="-0.5" TextWrapping="Wrap" />
+                  <TextBlock x:Name="EmptyServersHint" Text="{DynamicResource Ui.0eace834cc83}" TextWrapping="Wrap" LineHeight="21" />
+                </StackPanel>
+              </Grid>
             </Grid>
-            <Border Classes="card" IsVisible="{Binding NoServer}" Padding="36">
-              <StackPanel Spacing="12"><TextBlock Text="{DynamicResource Ui.7846930c4f25}" FontSize="23" FontWeight="SemiBold" /><TextBlock x:Name="EmptyServersHint" Text="{DynamicResource Ui.0eace834cc83}" Classes="muted" TextWrapping="Wrap" /><WrapPanel><Button Content="{DynamicResource Ui.c3a13e66b67a}" Classes="primary" Click="NewServer" IsEnabled="{Binding CanManage}" Margin="0,0,8,0" /><Button Content="{DynamicResource Ui.a80faf939cff}" Click="ConnectServer" IsEnabled="{Binding CanManage}" /></WrapPanel></StackPanel>
-            </Border>
-            <ListBox x:Name="ServersList" Classes="servers" ItemsSource="{Binding ServerRows}" SelectedItem="{Binding SelectedRow}" SelectionChanged="ServerRowSelected" IsVisible="{Binding HasServer}" Background="Transparent" BorderThickness="0" MaxHeight="250" IsEnabled="{Binding CanManage}">
-              <ListBox.ItemTemplate><DataTemplate><Grid ColumnDefinitions="*,Auto" ColumnSpacing="20" Margin="12,10">
-                <StackPanel Spacing="5"><TextBlock Text="{Binding Name}" FontSize="17" FontWeight="SemiBold" /><TextBlock Text="{Binding Path}" ToolTip.Tip="{Binding Path}" Classes="muted" FontSize="12" TextTrimming="CharacterEllipsis" /><TextBlock Text="{Binding Metrics}" Classes="muted" FontSize="12" /></StackPanel>
-                <Border Grid.Column="1" Classes="status-chip" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding StatusIcon}" /><TextBlock Text="{Binding Status}" /></StackPanel></Border>
-              </Grid></DataTemplate></ListBox.ItemTemplate>
-            </ListBox>
+            <StackPanel IsVisible="{Binding NoServer}" Spacing="16" Margin="0,14,0,0">
+              <TextBlock Classes="section" Text="{DynamicResource Ui.74e492d5d0df}" />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="14">
+                <Border Grid.Column="0" Classes="card" Padding="18">
+                  <StackPanel Spacing="11">
+                    <Path HorizontalAlignment="Left" Classes="glyph" Data="M10 2a3.5 3.5 0 1 0 .01 7A3.5 3.5 0 1 0 10 2 M3 17Q3 11.5 10 11.5T17 17" />
+                    <TextBlock Text="{DynamicResource Ui.da68c45cf6d3}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource Ui.2aeb84321311}" Classes="muted" TextWrapping="Wrap" LineHeight="20" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Classes="card" Padding="18">
+                  <StackPanel Spacing="11">
+                    <Path HorizontalAlignment="Left" Classes="glyph" Data="M2 3H18V7H2Z M3.5 7V16Q3.5 17 4.5 17H15.5Q16.5 17 16.5 16V7 M8 10.5H12" />
+                    <TextBlock Text="{DynamicResource Ui.360ce97a5c29}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource Ui.6a72102a8807}" Classes="muted" TextWrapping="Wrap" LineHeight="20" />
+                  </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Classes="card" Padding="18">
+                  <StackPanel Spacing="11">
+                    <Path HorizontalAlignment="Left" Classes="glyph" Data="M2 10a8 8 0 1 0 16 0a8 8 0 1 0 -16 0 M10 5V10L14 12" />
+                    <TextBlock Text="{DynamicResource Ui.0055b270756e}" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" />
+                    <TextBlock Text="{DynamicResource Ui.42fca4653121}" Classes="muted" TextWrapping="Wrap" LineHeight="20" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+              </StackPanel>
             <Border Classes="card" IsVisible="{Binding HasServer}">
               <StackPanel Spacing="18">
-                <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="5"><TextBlock Text="{DynamicResource Ui.d441a8c4efe6}" Classes="eyebrow" /><TextBlock Text="{Binding ServerName}" FontSize="23" FontWeight="SemiBold" /></StackPanel><Border Grid.Column="1" Classes="status-chip" VerticalAlignment="Center"><StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding StatusChipIcon}" /><TextBlock Text="{Binding StatusChipText}" /></StackPanel></Border></Grid>
-                <WrapPanel><Button x:Name="StartButton" Classes="primary" Content="{DynamicResource Ui.7b7da6f8ab38}" Click="StartServer" IsEnabled="{Binding CanStart}" IsVisible="{Binding ShowStart}" Margin="0,0,8,8" /><Button x:Name="StopButton" Classes="primary" Content="{DynamicResource Ui.cae7d57bc067}" Click="StopServer" IsEnabled="{Binding CanStop}" IsVisible="{Binding ShowStop}" Margin="0,0,8,8" /><Button x:Name="RestartButton" Content="{DynamicResource Ui.6b983a81e5e8}" Click="RestartServer" IsEnabled="{Binding CanRestart}" Margin="0,0,8,8" /><Button x:Name="BackupNowButton" Content="{DynamicResource Ui.02a2840b598b}" Click="CreateBackup" IsEnabled="{Binding CanAct}" Margin="0,0,8,8" /><Button x:Name="EditServerButton" Content="{DynamicResource Ui.3e8fb11efc9e}" Click="GoServerSettings" IsEnabled="{Binding HasServer}" Margin="0,0,8,8" /></WrapPanel>
-                <TextBlock Text="{Binding StartHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><Button x:Name="StartPrerequisiteButton" Content="{Binding StartHelpText}" Click="GoStartPrerequisite" IsVisible="{Binding !CanStart}" HorizontalAlignment="Left" Padding="12,6" />
-                <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="16">
-                  <StackPanel Spacing="6"><TextBlock Text="{DynamicResource Ui.a1e4b72d1fe8}" Classes="eyebrow" /><TextBlock Text="{Binding Players}" FontSize="24" /></StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.db9a4c7d4c19}" Classes="eyebrow" /><TextBlock Text="{Binding Cpu}" FontSize="24" /></StackPanel>
-                  <StackPanel Grid.Column="2" Spacing="6"><TextBlock Text="{DynamicResource Ui.a266fe9c4d1d}" Classes="eyebrow" /><TextBlock Text="{Binding Memory}" FontSize="24" /></StackPanel>
-                  <StackPanel Grid.Column="3" Spacing="6"><TextBlock Text="{DynamicResource Ui.4cafea661228}" Classes="eyebrow" /><TextBlock Text="{Binding Uptime}" FontSize="24" /></StackPanel>
-                </Grid>
-                <Border Height="1" Background="{DynamicResource LineBrush}" />
-                <TextBlock Text="{Binding BackupSummary}" Classes="muted" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding BuildSummary}" Classes="muted" TextWrapping="Wrap" />
-                <Expander Header="Backups, game updates &amp; automation"><StackPanel Spacing="10"><WrapPanel><Button Content="{DynamicResource Ui.3334fee2c77f}" Click="GoBackups" Margin="0,0,8,8" /><Button Content="{DynamicResource Ui.d909750b1bbb}" Click="GoAutomation" Margin="0,0,8,8" /><Button Content="{DynamicResource Ui.ad1c87e7daa6}" Click="CheckUpdates" IsEnabled="{Binding CanAct}" Margin="0,0,8,8" /><Button x:Name="ApplyGameUpdateButton" Content="{DynamicResource Ui.c9b65aa957b7}" Click="ApplyUpdate" IsEnabled="{Binding CanUpdate}" Margin="0,0,0,8" /></WrapPanel><Button Content="{Binding UpdateHelpText}" Click="GoUpdatePrerequisite" IsVisible="{Binding !CanUpdate}" HorizontalAlignment="Left" /></StackPanel></Expander>
-                <TextBlock Text="{Binding UpdateHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBlock Text="{Binding AutomationSummary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                <TextBlock Text="{DynamicResource Ui.f23589f563dc}" Classes="section" />
+                <WrapPanel Margin="0,3,0,-6">
+                  <Button x:Name="StartButton" Classes="primary" Content="{DynamicResource Ui.7b7da6f8ab38}" Click="StartServer" IsEnabled="{Binding CanStart}" IsVisible="{Binding ShowStart}" Margin="0,0,8,6" />
+                  <Button x:Name="StopButton" Classes="primary" Content="{DynamicResource Ui.cae7d57bc067}" Click="StopServer" IsEnabled="{Binding CanStop}" IsVisible="{Binding ShowStop}" Margin="0,0,8,6" />
+                  <Button x:Name="RestartButton" Content="{DynamicResource Ui.6b983a81e5e8}" Click="RestartServer" IsEnabled="{Binding CanRestart}" IsVisible="{Binding ShowStop}" Margin="0,0,8,6" />
+                  <Button x:Name="BackupNowButton" Content="{DynamicResource Ui.02a2840b598b}" Click="CreateBackup" IsEnabled="{Binding CanAct}" Margin="0,0,8,6" />
+                  <Button x:Name="EditServerButton" Content="{DynamicResource Ui.3e8fb11efc9e}" Click="GoServerSettings" IsEnabled="{Binding HasServer}" Margin="0,0,8,6" />
+                </WrapPanel>
+                <StackPanel Spacing="16">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <TextBlock Text="{Binding StartHint}" Classes="muted" FontSize="13" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" x:Name="StartPrerequisiteButton" Content="{Binding StartHelpText}" Click="GoStartPrerequisite" IsVisible="{Binding !CanStart}" MaxWidth="235" Padding="12,6" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
+                    <Border Grid.Column="0" Background="{DynamicResource InsetBrush}" CornerRadius="10" Padding="14,12">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="{DynamicResource Ui.a1e4b72d1fe8}" Classes="eyebrow" />
+                        <TextBlock Text="{Binding Players}" FontSize="20" FontWeight="SemiBold" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Background="{DynamicResource InsetBrush}" CornerRadius="10" Padding="14,12">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="{DynamicResource Ui.db9a4c7d4c19}" Classes="eyebrow" />
+                        <TextBlock Text="{Binding Cpu}" FontSize="20" FontWeight="SemiBold" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Background="{DynamicResource InsetBrush}" CornerRadius="10" Padding="14,12">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="{DynamicResource Ui.a266fe9c4d1d}" Classes="eyebrow" />
+                        <TextBlock Text="{Binding Memory}" FontSize="20" FontWeight="SemiBold" />
+                      </StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" Background="{DynamicResource InsetBrush}" CornerRadius="10" Padding="14,12">
+                      <StackPanel Spacing="5">
+                        <TextBlock Text="{DynamicResource Ui.4cafea661228}" Classes="eyebrow" />
+                        <TextBlock Text="{Binding Uptime}" FontSize="20" FontWeight="SemiBold" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="6" ColumnSpacing="16">
+                    <TextBlock Text="{Binding BackupSummary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="1" Text="{Binding AutomationSummary}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Grid.RowSpan="2" Orientation="Horizontal" Spacing="8">
+                      <Button Content="{DynamicResource Ui.3334fee2c77f}" Click="GoBackups" Padding="12,7" />
+                      <Button Content="{DynamicResource Ui.d909750b1bbb}" Click="GoAutomation" Padding="12,7" />
+                    </StackPanel>
+                  </Grid>
+                  <Border Height="1" Background="{DynamicResource LineBrush}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                    <TextBlock Text="{Binding BuildSummary}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Grid.Column="1" Spacing="8">
+                      <Button Content="{DynamicResource Ui.ad1c87e7daa6}" Click="CheckUpdates" IsVisible="{Binding CanUpdate}" Padding="12,7" />
+                      <Button Content="{Binding UpdateHelpText}" Click="GoUpdatePrerequisite" IsVisible="{Binding !CanUpdate}" Padding="12,7" />
+                      <Button x:Name="ApplyGameUpdateButton" Content="{DynamicResource Ui.c9b65aa957b7}" Click="ApplyUpdate" IsEnabled="{Binding CanUpdate}" Padding="12,7" />
+                    </StackPanel>
+                  </Grid>
+                  <TextBlock Text="{Binding UpdateHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+                </StackPanel>
               </StackPanel>
             </Border>
-            <TextBlock Text="{DynamicResource Ui.8f06f076d540}" Classes="muted" FontSize="12" IsVisible="{Binding HasServer}" />
           </StackPanel>
           <StackPanel x:Name="ServerSettingsPage" IsVisible="False" Spacing="18">
-            <Button Content="{DynamicResource Ui.dea3ed7efb4e}" Click="GoServers" HorizontalAlignment="Left" />
-            <TextBlock Text="{DynamicResource Ui.93ac4aebd5d0}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding NoServer}" />
-            <StackPanel IsVisible="{Binding HasServer}" Spacing="18">
-              <Button Content="{DynamicResource Ui.85b7eac64dc6}" Click="GoAutomation" HorizontalAlignment="Left" />
             <Border Classes="card"><StackPanel Spacing="16">
               <TextBlock Text="{DynamicResource Ui.6f39207b9650}" Classes="section" />
               <TextBlock Text="{DynamicResource Ui.2cd2ff9fbd16}" /><TextBox x:Name="ProfileName" /><TextBlock x:Name="ConnectionValidationError" Classes="field-error" TextWrapping="Wrap" IsVisible="False" />
@@ -109,13 +316,25 @@
               <Button Content="{DynamicResource Ui.df24ef128adf}" x:Name="SaveConnectionButton" Classes="primary" Click="SaveConnection" IsEnabled="{Binding CanAct}" HorizontalAlignment="Left" />
               <Border Height="1" Background="{DynamicResource LineBrush}" /><StackPanel Spacing="12"><TextBlock Text="{DynamicResource Ui.1f280fc17b55}" Classes="section" /><TextBlock Text="{DynamicResource Ui.a0cfd16df1e7}" Classes="muted" TextWrapping="Wrap" /><Button x:Name="RemoveServerButton" Content="{DynamicResource Ui.8656022c4ffe}" Classes="subtle" Click="DisconnectServer" IsEnabled="{Binding CanAct}" HorizontalAlignment="Left" /></StackPanel>
             </StackPanel></Border>
-            <Border Classes="card"><StackPanel Spacing="16"><TextBlock Text="{DynamicResource Ui.748837ff0cd2}" Classes="section" /><TextBlock Text="{Binding ConfigurationHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="14"><StackPanel Spacing="6"><TextBlock Text="{DynamicResource Ui.98cc9ccb5360}" /><TextBox x:Name="OwnerId" /></StackPanel><StackPanel Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.0028647e0e6b}" /><TextBox x:Name="GameServerName" /></StackPanel><StackPanel Grid.Row="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.5ded8dd44eba}" /><TextBox x:Name="WorldName" /></StackPanel><StackPanel Grid.Row="1" Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.9e9efafb8321}" /><NumericUpDown x:Name="GamePort" Value="7777" Minimum="1024" Maximum="65535" FormatString="0" /></StackPanel><StackPanel Grid.Row="2" Spacing="6"><TextBlock Text="{DynamicResource Ui.f1514ea58419}" /><TextBox x:Name="AdminPassword" PasswordChar="●" /></StackPanel><StackPanel Grid.Row="2" Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.d7531e20956e}" /><TextBox x:Name="WorldPassword" PasswordChar="●" /></StackPanel></Grid><TextBlock x:Name="ConfigurationValidationError" Classes="field-error" TextWrapping="Wrap" IsVisible="False" /><Button x:Name="SaveGameConfigurationButton" Content="{DynamicResource Ui.dadf9b7de7be}" Click="WriteConfiguration" IsEnabled="{Binding CanConfigure}" HorizontalAlignment="Left" /></StackPanel></Border>
-            </StackPanel>
+            <Border Classes="card"><StackPanel Spacing="16"><TextBlock Text="{DynamicResource Ui.748837ff0cd2}" Classes="section" /><TextBlock Text="{Binding ConfigurationHint}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
+              <StackPanel x:Name="ConfigurationLoadError" IsVisible="False" Spacing="8">
+                <TextBlock x:Name="ConfigurationLoadMessage" Classes="field-error" TextWrapping="Wrap" />
+                <Button Click="RetryConfiguration" Content="{DynamicResource Ui.efe36c2b8d25}" HorizontalAlignment="Left" />
+              </StackPanel>
+              <StackPanel x:Name="ConfigurationFields" Spacing="16">
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="16" RowSpacing="14"><StackPanel Spacing="6"><TextBlock Text="{DynamicResource Ui.98cc9ccb5360}" /><TextBox x:Name="OwnerId" /></StackPanel><StackPanel Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.0028647e0e6b}" /><TextBox x:Name="GameServerName" /></StackPanel><StackPanel Grid.Row="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.5ded8dd44eba}" /><TextBox x:Name="WorldName" /></StackPanel><StackPanel Grid.Row="1" Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.9e9efafb8321}" /><NumericUpDown x:Name="GamePort" Value="7777" Minimum="1024" Maximum="65535" FormatString="0" /></StackPanel><StackPanel Grid.Row="2" Spacing="6"><TextBlock Text="{DynamicResource Ui.f1514ea58419}" /><TextBox x:Name="AdminPassword" PasswordChar="●" /></StackPanel><StackPanel Grid.Row="2" Grid.Column="1" Spacing="6"><TextBlock Text="{DynamicResource Ui.d7531e20956e}" /><TextBox x:Name="WorldPassword" PasswordChar="●" /></StackPanel></Grid><TextBlock x:Name="ConfigurationValidationError" Classes="field-error" TextWrapping="Wrap" IsVisible="False" /><Button x:Name="SaveGameConfigurationButton" Content="{DynamicResource Ui.dadf9b7de7be}" Click="WriteConfiguration" IsEnabled="{Binding CanConfigure}" HorizontalAlignment="Left" /></StackPanel></StackPanel></Border>
           </StackPanel>
           <StackPanel x:Name="ResourcesPage" IsVisible="False" Spacing="20">
-            <TextBlock Text="{Binding ResourcesHint}" Classes="muted" TextWrapping="Wrap" />
-            <Border Classes="card"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.54aac653f06e}" Classes="section" /><TextBlock x:Name="CpuMetricText" Grid.Column="1" Text="{Binding Cpu}" Foreground="{DynamicResource NavSelectedTextBrush}" /></Grid><Grid><local:Sparkline x:Name="CpuChart" Height="180" /><TextBlock Text="{Binding ResourcesHint}" IsVisible="{Binding ShowResourceEmpty}" TextWrapping="Wrap" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="muted" /></Grid><TextBlock Text="{DynamicResource Ui.9ac1528d595a}" Classes="muted" FontSize="12" /></StackPanel></Border>
-            <Border Classes="card"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.c3963aedaac6}" Classes="section" /><TextBlock x:Name="MemoryMetricText" Grid.Column="1" Text="{Binding Memory}" Foreground="{DynamicResource WorkspaceStatusBrush}" /></Grid><local:Sparkline x:Name="MemoryChart" Height="180" /><TextBlock Text="{DynamicResource Ui.3b3d6e0b65d6}" Classes="muted" FontSize="12" /></StackPanel></Border>
+            <Border Classes="card" IsVisible="{Binding ShowResourceEmpty}">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <Path Classes="glyph" Data="M1.5 10H5L8 3 12 17 15 10H18.5" />
+                <TextBlock Grid.Column="1" Text="{Binding ResourcesHint}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="{DynamicResource Ui.d4b1ea5708dd}" Click="GoServers" />
+              </Grid>
+            </Border>
+            <TextBlock Text="{Binding ResourcesHint}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !ShowResourceEmpty}" />
+            <Border Classes="card"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.54aac653f06e}" Classes="section" /><TextBlock x:Name="CpuMetricText" Grid.Column="1" Text="{Binding Cpu}" Foreground="{DynamicResource NavSelectedTextBrush}" /></Grid><Grid><local:Sparkline x:Name="CpuChart" Height="180" IsVisible="{Binding !ShowResourceEmpty}" Color="{DynamicResource CpuLineColor}" /></Grid><TextBlock Text="{DynamicResource Ui.9ac1528d595a}" Classes="muted" FontSize="12" /></StackPanel></Border>
+            <Border Classes="card"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.c3963aedaac6}" Classes="section" /><TextBlock x:Name="MemoryMetricText" Grid.Column="1" Text="{Binding Memory}" Foreground="{DynamicResource WorkspaceStatusBrush}" /></Grid><local:Sparkline x:Name="MemoryChart" Height="180" IsVisible="{Binding !ShowResourceEmpty}" Color="{DynamicResource MemoryLineColor}" /><TextBlock Text="{DynamicResource Ui.3b3d6e0b65d6}" Classes="muted" FontSize="12" /></StackPanel></Border>
             <Border Classes="card"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.1dcf29ed97fc}" /><TextBlock Grid.Column="1" Text="{Binding DiskFree}" FontWeight="SemiBold" /></Grid></Border>
           </StackPanel>
           <StackPanel x:Name="AutomationPage" IsVisible="False" Spacing="18">
@@ -135,10 +354,12 @@
             </ListBox>
             <StackPanel Spacing="12" IsVisible="{Binding !NoBackups}"><WrapPanel><Button Content="{DynamicResource Ui.175c23c3b362}" Click="VerifyBackup" IsEnabled="{Binding CanVerifySelected}" Margin="0,0,10,0" /><Button Classes="subtle" Content="{DynamicResource Ui.83936755cbe8}" x:Name="RestoreBackupButton" Click="RestoreBackup" IsEnabled="{Binding CanRestoreSelected}" /></WrapPanel><TextBlock Text="{Binding RestoreHint}" Classes="muted" TextWrapping="Wrap" /><Button x:Name="RestorePrerequisiteButton" Content="{Binding RestoreHelpText}" Click="GoRestorePrerequisite" IsVisible="{Binding !CanRestoreSelected}" HorizontalAlignment="Left" /></StackPanel>
           </StackPanel>
-          <StackPanel x:Name="ActivityPage" IsVisible="False" Spacing="32">
+          <StackPanel x:Name="GameLogPage" IsVisible="False" Spacing="18">
             <Border Classes="card"><StackPanel Spacing="18"><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><TextBlock Text="{DynamicResource Ui.e3a5d3ab99e5}" Classes="section" /><Button Grid.Column="1" Content="{DynamicResource Ui.0e9161011702}" Click="RefreshServerLog" /></Grid><Grid ColumnDefinitions="*,Auto" ColumnSpacing="12"><TextBox x:Name="ServerLogFilter" PlaceholderText="{DynamicResource Ui.4c134cdac2a7}" TextChanged="FilterServerLog" /><ToggleSwitch Grid.Column="1" x:Name="LiveServerLog" IsCheckedChanged="FollowLogChanged" Content="{DynamicResource Ui.c2d18090000a}" /></Grid><TextBlock Text="{DynamicResource Ui.ed49f44988f3}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><TextBox x:Name="ServerLogText" ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Visible" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" Height="340" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="13" /></StackPanel></Border>
-            <Border Classes="card"><StackPanel Spacing="18"><TextBlock Text="{DynamicResource Ui.93bf535e8323}" Classes="section" /><ListBox x:Name="OperationHistory" ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" ItemsSource="{Binding Operations}" Background="Transparent" MaxHeight="260" MinHeight="130"><ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="5" Margin="4,8"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></StackPanel></Border>
-            <Border Classes="card"><StackPanel Spacing="18"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.f03d7de80a21}" Classes="section" /><Button Grid.Column="1" Content="{DynamicResource Ui.e21f935f11d7}" Click="CopyActivity" Padding="12,4" /></Grid><TextBox x:Name="ManagerLogText" ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" Text="{Binding Activity}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="260" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="13" /></StackPanel></Border>
+          </StackPanel>
+          <StackPanel x:Name="ActivityPage" IsVisible="False" Spacing="18">
+            <Border Classes="card"><StackPanel Spacing="18"><TextBlock Text="{DynamicResource Ui.a100ed60b842}" Classes="section" /><ListBox x:Name="OperationHistory" ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" ItemsSource="{Binding Operations}" Background="Transparent" MaxHeight="260" MinHeight="130"><ListBox.ItemTemplate><DataTemplate><StackPanel Spacing="5" Margin="4,8"><TextBlock Text="{Binding Title}" FontWeight="SemiBold" /><TextBlock Text="{Binding Detail}" Classes="muted" FontSize="12" TextWrapping="Wrap" /></StackPanel></DataTemplate></ListBox.ItemTemplate></ListBox></StackPanel></Border>
+            <Border Classes="card"><StackPanel Spacing="18"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.d8f6f730c1ec}" Classes="section" /><Button Grid.Column="1" Content="{DynamicResource Ui.e21f935f11d7}" Click="CopyActivity" Padding="12,4" /></Grid><TextBox x:Name="ManagerLogText" ScrollViewer.AllowAutoHide="False" ScrollViewer.VerticalScrollBarVisibility="Visible" Text="{Binding Activity}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" Height="260" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="13" /></StackPanel></Border>
           </StackPanel>
           <StackPanel x:Name="SettingsPage" IsVisible="False" Spacing="18">
             <Border Classes="card"><StackPanel Spacing="12"><TextBlock Text="{DynamicResource Ui.a4fe65264ef7}" Classes="section" /><ComboBox x:Name="LanguagePicker" SelectionChanged="LanguageChanged" HorizontalAlignment="Stretch"><ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate></ComboBox><TextBlock Text="{DynamicResource Ui.838c26b99d4b}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><WrapPanel><Button Content="{DynamicResource Ui.9bfc2514cb50}" Click="ImportLanguage" Margin="0,0,8,0" /><Button Content="{DynamicResource Ui.0034898cf0cc}" Click="ExportLanguage" /></WrapPanel></StackPanel></Border>
@@ -149,7 +370,7 @@
             <Border Classes="card"><StackPanel Spacing="12"><TextBlock Text="{DynamicResource Ui.1d051160c571}" Classes="section" /><TextBlock Text="{DynamicResource Ui.65617f397c03}" Classes="muted" TextWrapping="Wrap" /><TextBlock Text="{DynamicResource Ui.6cef82f47be3}" Classes="muted" TextWrapping="Wrap" /><TextBlock Text="{DynamicResource Ui.aa5136423f07}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><WrapPanel><Button Content="{DynamicResource Ui.43a0cfb0e395}" Click="OpenProject" Margin="0,0,8,8" /><Button Content="{DynamicResource Ui.c011d6097bfb}" Click="OpenLicense" Margin="0,0,8,8" /><Button Content="{DynamicResource Ui.8fadbc8de273}" Click="OpenNotices" Margin="0,0,0,8" /></WrapPanel></StackPanel></Border>
             <Border Classes="card"><StackPanel Spacing="16"><TextBlock Text="{DynamicResource Ui.86265f7817dc}" Classes="section" /><TextBlock Text="{DynamicResource Ui.f46d5701701c}" Classes="muted" TextWrapping="Wrap" /><TextBlock Text="{DynamicResource Ui.5cdd698aa7d5}" Classes="muted" TextWrapping="Wrap" /><Button Content="{DynamicResource Ui.0a2bc817fd28}" Click="OpenGuide" HorizontalAlignment="Left" /></StackPanel></Border>
             <Border Classes="card"><StackPanel Spacing="16"><TextBlock Text="{DynamicResource Ui.204de4b6d5a3}" Classes="section" /><TextBlock Text="{DynamicResource Ui.9f0797d9ac20}" Classes="muted" TextWrapping="Wrap" /><TextBlock Text="{DynamicResource Ui.5035a67e6d78}" Classes="muted" FontSize="12" /></StackPanel></Border>
-            <Border Classes="card"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><TextBlock Text="{DynamicResource Ui.268f14bbfe11}" Classes="section" /><Button Grid.Column="1" Content="{DynamicResource Ui.0e9161011702}" Click="RefreshDiagnostics" Padding="12,5" /></Grid><TextBlock Text="{Binding Diagnostics}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" TextWrapping="Wrap" /><Button Content="{DynamicResource Ui.2cdfcb6735e1}" Click="OpenServerLog" IsEnabled="{Binding HasServer}" HorizontalAlignment="Left" /></StackPanel></Border>
+            <Border Classes="card" IsVisible="{Binding HasServer}"><StackPanel Spacing="16"><Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="5"><TextBlock Text="{DynamicResource Ui.d85a0c99c775}" Classes="section" /><TextBlock Text="{Binding ServerName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ServerPath}" /></StackPanel><Button Grid.Column="1" Content="{DynamicResource Ui.0e9161011702}" Click="RefreshDiagnostics" Padding="12,5" /></Grid><TextBlock Text="{Binding Diagnostics}" FontFamily="Cascadia Mono, Consolas, monospace" FontSize="12" TextWrapping="Wrap" /><Button Content="{DynamicResource Ui.2cdfcb6735e1}" Click="OpenServerLog" IsEnabled="{Binding HasServer}" HorizontalAlignment="Left" /></StackPanel></Border>
           </StackPanel>
           <StackPanel x:Name="UpdatesPage" IsVisible="False" Spacing="18">
             <Border Classes="card"><StackPanel Spacing="16"><TextBlock Text="{DynamicResource Ui.7b960b110c3c}" Classes="section" /><TextBlock x:Name="AppUpdateStatus" Text="{DynamicResource Ui.ed9b206f0860}" Classes="muted" TextWrapping="Wrap" /><WrapPanel><Button x:Name="CheckAppButton" Content="{DynamicResource Ui.9038973fff3d}" Click="CheckManagerUpdate" Margin="0,0,8,8" /><Button x:Name="DownloadAppButton" Classes="primary" Content="{DynamicResource Ui.4f494b22379b}" Click="DownloadManagerUpdate" IsEnabled="False" Margin="0,0,8,8" /><Button x:Name="SwitchAppButton" Classes="primary" Content="{DynamicResource Ui.f5febf2142a2}" Click="SwitchManagerVersion" IsEnabled="False" Margin="0,0,0,8" /></WrapPanel><TextBlock x:Name="AppUpdateHint" Classes="muted" TextWrapping="Wrap" /><TextBlock x:Name="AppUpdateTiming" Classes="muted" FontSize="12" TextWrapping="Wrap" /><ProgressBar x:Name="AppDownloadProgress" Minimum="0" Maximum="100" Height="5" /><Button x:Name="CancelAppDownloadButton" Content="{DynamicResource Ui.de5b23e69cd1}" Click="CancelManagerDownload" HorizontalAlignment="Left" /><TextBlock Text="{DynamicResource Ui.243c69de1890}" Classes="muted" FontSize="12" TextWrapping="Wrap" /><Button Content="{DynamicResource Ui.b0c5045d6a7c}" Click="OpenManagerReleases" HorizontalAlignment="Left" /></StackPanel></Border>
@@ -157,7 +378,7 @@
           </StackPanel>
         </Grid>
       </ScrollViewer>
-      <StackPanel Grid.Row="3" Spacing="6" Margin="0,18,0,0"><TextBlock Text="{Binding LastCompletion}" IsVisible="{Binding HasLastCompletion}" Foreground="{DynamicResource WorkspaceStatusBrush}" FontSize="12" TextWrapping="Wrap" /><TextBlock x:Name="WorkspaceAnnouncement" Text="{Binding Notice}" AutomationProperties.Name="{Binding Announcement}" AutomationProperties.LiveSetting="Polite" Classes="muted" FontSize="12" TextWrapping="Wrap" MaxHeight="60" /></StackPanel>
+      <StackPanel Grid.Row="3" Spacing="4" Margin="0,12,0,0"><TextBlock Text="{Binding LastCompletion}" IsVisible="{Binding HasLastCompletion}" Classes="completion" Classes.failed="{Binding LastOperationFailed}" FontSize="12" TextWrapping="Wrap" /><TextBlock x:Name="WorkspaceAnnouncement" Text="{Binding Notice}" AutomationProperties.Name="{Binding Announcement}" AutomationProperties.LiveSetting="Polite" Classes="muted" FontSize="12" TextWrapping="Wrap" MaxHeight="60" /></StackPanel>
     </Grid>
   </Grid>
 </Window>

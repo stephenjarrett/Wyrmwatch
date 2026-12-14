@@ -39,6 +39,19 @@ public class ExtensionSafetyTests
         Assert.Throws<IOException>(() => AppUpdates.ParseRelease(JsonSerializer.Serialize(Release("https://example.com/update.zip", "sha256:" + new string('a', 64))), new(0, 2, 0), "win-x64"));
     }
     [Fact]
+    public void PortableDownloadsMustMatchTheReleaseTagAndPlatform()
+    {
+        const string name = "Wyrmwatch-linux-x64.tar.gz";
+        string Release(string path) => JsonSerializer.Serialize(new
+        {
+            draft = false, prerelease = false, tag_name = "v1.0.0", body = "Changes",
+            assets = new[] { new { name, browser_download_url = $"https://github.com/{AppUpdates.Repository}/releases/download/{path}", digest = "sha256:" + new string('a', 64), size = 500 } }
+        });
+        Assert.NotNull(AppUpdates.ParseRelease(Release($"v1.0.0/{name}"), new(0, 2, 0), "linux-x64"));
+        Assert.Throws<IOException>(() => AppUpdates.ParseRelease(Release($"v0.1.0/{name}"), new(0, 2, 0), "linux-x64"));
+        Assert.Throws<IOException>(() => AppUpdates.ParseRelease(Release("v1.0.0/Wyrmwatch-win-x64.zip"), new(0, 2, 0), "linux-x64"));
+    }
+    [Fact]
     public void LanguagePacksAreDataOnlyAndRejectUnsafeIdentifiers()
     {
         Assert.Throws<ArgumentException>(() => LanguagePack.Parse("{\"Id\":\"../other\",\"Name\":\"Test\",\"Strings\":{}}"));

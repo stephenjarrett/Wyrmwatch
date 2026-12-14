@@ -64,12 +64,22 @@ public sealed class AgentClient(string workspace) : IDisposable
             if (address.Scheme != "http" || !address.IsLoopback || address.AbsolutePath != "/" || address.UserInfo.Length != 0) throw new IOException("The local manager endpoint is invalid.");
             var version = typeof(AgentClient).Assembly.GetName().Version!.ToString(3);
             if (found.Version != version) throw new IOException($"The background manager is version {found.Version}; this app needs {version}. Quit the previous Wyrmwatch app when idle, or restart your configured Wyrmwatch service, then reopen this version. No server was stopped or changed.");
-            endpoint = found;
-            http = new HttpClient { BaseAddress = address, Timeout = TimeSpan.FromMinutes(45) };
-            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", found.Secret);
-            using var current = Process.GetCurrentProcess();
-            using var attached = await http.PostAsJsonAsync("admin/attach", new AgentParent(current.Id, ProcessLifetime.Token(current)), token);
-            await CheckAsync(attached, token);
+            // Keep bearer credentials and private configuration on the local connection.
+            var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false })
+            {
+                BaseAddress = address,
+                Timeout = TimeSpan.FromMinutes(45)
+            };
+            try
+            {
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", found.Secret);
+                using var current = Process.GetCurrentProcess();
+                using var attached = await client.PostAsJsonAsync("admin/attach", new AgentParent(current.Id, ProcessLifetime.Token(current)), token);
+                await CheckAsync(attached, token);
+                endpoint = found;
+                http = client;
+            }
+            catch { client.Dispose(); throw; }
         }
         finally { connectionGate.Release(); }
     }
@@ -89,8 +99,16 @@ public sealed class AgentClient(string workspace) : IDisposable
     {
         await EnsureStartedAsync(token);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromSeconds(15));
-        using var response = await http!.GetAsync(route, deadline.Token); await CheckAsync(response, deadline.Token);
-        return await response.Content.ReadFromJsonAsync<T>(deadline.Token) ?? throw new IOException("The manager returned an empty response.");
+        try
+        {
+            using var response = await http!.GetAsync(route, deadline.Token);
+            await CheckAsync(response, deadline.Token);
+            return await response.Content.ReadFromJsonAsync<T>(deadline.Token) ?? throw new IOException("The manager returned an empty response.");
+        }
+        catch (OperationCanceledException error) when (!token.IsCancellationRequested)
+        {
+            throw new TimeoutException("The background manager did not respond in time.", error);
+        }
     }
     public async Task SendAsync(string route, HttpMethod method, object? body = null)
     {

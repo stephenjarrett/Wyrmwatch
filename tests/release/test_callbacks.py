@@ -57,7 +57,7 @@ const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
                 job = workflow["jobs"]["notify-handoff"]
                 self.assertEqual({"actions": "write"}, job["permissions"])
                 self.assertEqual(1, len(job["steps"]))
-                self.assertEqual("actions/github-script@v8", job["steps"][0]["uses"])
+                self.assertRegex(job["steps"][0]["uses"], r"^actions/github-script@[0-9a-f]{40}$")
                 self.assertEqual("0", job["steps"][0]["with"]["retries"])
                 self.assertNotIn("secrets.", job["steps"][0]["with"]["script"])
 
@@ -195,7 +195,8 @@ class CallbackReleaseTests(unittest.TestCase):
         self.api.visible_runs = [1]
         source_id = self.auto.handoff.await_callback("1")
         self.assertIn("Dispatched", self.auto.run(source_id))
-        self.api.runs[2].update(event="workflow_dispatch", head_branch="master")
+        self.api.runs[2].update(event="workflow_dispatch", head_branch="master",
+                                display_title=self.auto.manager.package_title())
         self.api.visible_runs.append(2)
         package_id = self.auto.handoff.await_callback("2")
         self.assertIn("Published verified", self.auto.run(package_id))

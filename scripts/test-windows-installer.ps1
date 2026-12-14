@@ -40,9 +40,12 @@ if((Install-Package -ExpectRecovery) -ne 0){throw 'Fresh installation failed'}
 foreach($file in @('Wyrmwatch.exe','agent/Wyrmwatch.Agent.exe','LICENSE','Wyrmwatch-source.zip','unins000.exe')) {
     if(-not (Test-Path -LiteralPath (Join-Path $app $file))){throw "Installer omitted $file"}
 }
-# Simulate files from the old layout; upgrades remove exact packaged paths only.
-$obsoleteFiles=@('libSkiaSharp.pdb','agent/System.Private.CoreLib.dll','agent/Wyrmwatch.Agent.runtimeconfig.json','Microsoft.AspNetCore.Mvc.Core.dll')
+# The shared framework at the root is live. Only its old agent-local copy is retired.
+$sharedLibrary=Join-Path $app 'Microsoft.AspNetCore.Mvc.Core.dll'
+$sharedHash=(Get-FileHash -LiteralPath $sharedLibrary -Algorithm SHA256).Hash
+$obsoleteFiles=@('libSkiaSharp.pdb','agent/System.Private.CoreLib.dll','agent/Wyrmwatch.Agent.runtimeconfig.json','agent/Microsoft.AspNetCore.Mvc.Core.dll')
 foreach($oldFile in $obsoleteFiles) {
+    if(Test-Path -LiteralPath (Join-Path $app $oldFile)){throw "Obsolete fixture would overwrite a live file: $oldFile"}
     Set-Content -LiteralPath (Join-Path $app $oldFile) -Value 'obsolete package fixture'
 }
 $unrelated=Join-Path $app 'agent/preserve-user-notes.txt'
@@ -68,6 +71,7 @@ try {
     $headers=$null
 }
 if((Install-Package -ExpectRecovery) -ne 0){throw 'Reinstallation after clean shutdown failed'}
+if((Get-FileHash -LiteralPath $sharedLibrary -Algorithm SHA256).Hash -ne $sharedHash){throw 'Upgrade changed the shared framework library'}
 foreach($oldFile in $obsoleteFiles) {
     if(Test-Path -LiteralPath (Join-Path $app $oldFile)){throw "Upgrade left obsolete package file: $oldFile"}
 }

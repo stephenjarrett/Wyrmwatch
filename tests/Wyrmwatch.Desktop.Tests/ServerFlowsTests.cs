@@ -22,6 +22,145 @@ namespace Wyrmwatch.Desktop.Tests;
 public class ServerFlowsTests : IsolatedDesktopTest
 {
     [AvaloniaFact]
+    public async Task SidebarSwitchKeepsBackupsOpenAndAppSettingsReturnsToTheSameServerTab()
+    {
+        await using var fixture = await Lab.StartAsync();
+        using var client = fixture.Client();
+        var first = await client.ImportProfileAsync(fixture.Existing("Test Alpha"));
+        var second = await client.ImportProfileAsync(fixture.Existing("Test Beta"));
+        await client.BackupAsync(first);
+        await client.SavePreferencesAsync(new ManagerSettings { SelectedServerId = first.Id });
+        var window = new MainWindow(client); window.Show();
+        try
+        {
+            var model = (WorkspaceModel)window.DataContext!;
+            var servers = Field<ListBox>(window, "ServersList");
+            var tabs = Field<ListBox>(window, "Navigation");
+            var apps = Field<ListBox>(window, "AppNavigation");
+            var backups = Field<ListBox>(window, "BackupList");
+            var filter = Field<TextBox>(window, "ServerLogFilter");
+            await window.RefreshServersAsync();
+            window.UpdateLayout();
+            Click(window, tabs.ContainerFromIndex((int)WorkspacePage.Backups)!);
+            backups.SelectedIndex = 0;
+            Assert.True(model.BackupSelected);
+            filter.Text = "Alpha"; window.DisplayServerLog("Alpha log");
+
+            Click(window, servers.ContainerFromIndex(1)!);
+            await Until(() => model.SelectedProfile?.Id == second.Id &&
+                Field<TextBox>(window, "GameServerName").Text == second.Name && servers.IsEffectivelyEnabled);
+            await WaitState(window, false);
+            Assert.Equal(second.Id, fixture.Store.Read("settings.json", () => new ManagerSettings()).SelectedServerId);
+            Assert.Equal(second.Id, Assert.IsType<ServerRow>(servers.SelectedItem).Id);
+            Assert.Same(model.SelectedRow, servers.SelectedItem);
+            Assert.Equal(second.InstallPath, Field<TextBox>(window, "InstallFolder").Text);
+            Assert.Equal((int)WorkspacePage.Backups, tabs.SelectedIndex);
+            Assert.True(Field<StackPanel>(window, "BackupsPage").IsEffectivelyVisible);
+            Assert.Empty(model.Backups);
+            Assert.False(model.BackupSelected);
+            Assert.Null(backups.SelectedItem);
+            Assert.True(string.IsNullOrEmpty(filter.Text));
+            Assert.True(string.IsNullOrEmpty(Field<TextBox>(window, "ServerLogText").Text));
+            Capture(window, "sidebar-backups.png");
+
+            Click(window, apps.ContainerFromIndex(0)!);
+            Assert.True(Field<StackPanel>(window, "SettingsPage").IsEffectivelyVisible);
+            Assert.False(tabs.IsEffectivelyVisible);
+            Assert.Null(servers.SelectedItem);
+            Assert.Equal(second.Id, model.SelectedProfile?.Id);
+            Click(window, servers.ContainerFromIndex(1)!);
+            Assert.Null(apps.SelectedItem);
+            Assert.True(tabs.IsEffectivelyVisible);
+            Assert.True(Field<StackPanel>(window, "BackupsPage").IsEffectivelyVisible);
+            Assert.Equal((int)WorkspacePage.Backups, tabs.SelectedIndex);
+            Assert.Equal(second.Id, model.SelectedProfile?.Id);
+            Assert.Equal(0, fixture.Runtime.Starts);
+            Assert.Equal(0, fixture.Runtime.Stops);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task SidebarSwitchOnlyDiscardsUnsavedSettingsAfterConfirmation()
+    {
+        await using var fixture = await Lab.StartAsync();
+        using var client = fixture.Client();
+        var first = await client.ImportProfileAsync(fixture.Existing("First"));
+        var second = await client.ImportProfileAsync(fixture.Existing("Second"));
+        await client.SavePreferencesAsync(new ManagerSettings { SelectedServerId = first.Id });
+        var window = new MainWindow(client); window.Show();
+        try
+        {
+            var model = (WorkspaceModel)window.DataContext!;
+            var servers = Field<ListBox>(window, "ServersList");
+            var name = Field<TextBox>(window, "ProfileName");
+            window.ShowPage(WorkspacePage.ServerSettings);
+            await Until(() => Field<StackPanel>(window, "ConfigurationFields").IsEnabled);
+            Type(window, "ProfileName", "Unsaved edit");
+            Click(window, servers.ContainerFromIndex(1)!);
+            Assert.Equal("Discard unsaved changes?", (await Owned<Window>(window)).Title);
+            await Accept(window, "Cancel");
+            await Until(() => !window.OwnedWindows.Any() && servers.IsEffectivelyEnabled);
+            Assert.Equal("Unsaved edit", name.Text);
+            Assert.Equal(first.Id, model.SelectedProfile?.Id);
+            Assert.Equal(first.Id, Assert.IsType<ServerRow>(servers.SelectedItem).Id);
+            Assert.Equal(first.Id, fixture.Store.Read("settings.json", () => new ManagerSettings()).SelectedServerId);
+
+            Click(window, servers.ContainerFromIndex(1)!);
+            await Accept(window, "Discard and switch");
+            await Until(() => model.SelectedProfile?.Id == second.Id);
+            await WaitState(window, false);
+            Assert.Equal(second.Name, name.Text);
+            Assert.True(Field<StackPanel>(window, "ServerSettingsPage").IsEffectivelyVisible);
+            var saved = fixture.Store.Read("settings.json", () => new ManagerSettings());
+            Assert.Equal(second.Id, saved.SelectedServerId);
+            Assert.Equal(first.Name, saved.Servers.Single(p => p.Id == first.Id).Name);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public async Task SwitchingToLockedConfigClearsPriorSecretsAndBackupSelectionUntilRetry()
+    {
+        await using var fixture = await Lab.StartAsync();
+        using var client = fixture.Client();
+        var first = await client.ImportProfileAsync(fixture.Existing("First"));
+        var second = await client.ImportProfileAsync(fixture.Existing("Second"));
+        await client.BackupAsync(first);
+        await client.SavePreferencesAsync(new ManagerSettings { SelectedServerId = first.Id });
+        var window = new MainWindow(client); window.Show();
+        try
+        {
+            var model = (WorkspaceModel)window.DataContext!;
+            var fields = Field<StackPanel>(window, "ConfigurationFields");
+            var admin = Field<TextBox>(window, "AdminPassword");
+            await Until(() => fields.IsEnabled && model.Backups.Count != 0);
+            Assert.Equal("dummy-private", admin.Text);
+            Field<ListBox>(window, "BackupList").SelectedIndex = 0;
+            Assert.True(model.BackupSelected);
+            var error = Field<StackPanel>(window, "ConfigurationLoadError");
+            using (File.Open(second.ConfigPath, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                var list = Field<ListBox>(window, "ServersList");
+                list.SelectedItem = model.ServerRows.Single(row => row.Id == second.Id);
+                await Until(() => error.IsVisible);
+                Assert.Empty(model.Backups);
+                Assert.False(model.BackupSelected);
+                Assert.False(fields.IsEnabled);
+                Assert.Empty(admin.Text!);
+                Assert.Empty(Field<TextBox>(window, "GameServerName").Text!);
+            }
+            window.ShowPage(WorkspacePage.ServerSettings);
+            Click(window, error.Children.OfType<Button>().Single());
+            await Until(() => fields.IsEnabled);
+            Assert.Equal("Second", Field<TextBox>(window, "GameServerName").Text);
+            Assert.False(error.IsVisible);
+            Assert.Equal(0, fixture.Runtime.Starts);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public async Task ActivityFollowLogPreferenceAndRetainedAdminSurviveReopen()
     {
         await using var fixture = await Lab.StartAsync();
@@ -34,8 +173,9 @@ public class ServerFlowsTests : IsolatedDesktopTest
         var window = new MainWindow(client); window.Show();
         try
         {
-            window.ShowPage(WorkspacePage.Activity);
+            window.ShowPage(WorkspacePage.GameLog);
             Assert.True(Field<ToggleSwitch>(window, "LiveServerLog").IsChecked);
+            await Until(() => Field<StackPanel>(window, "ConfigurationFields").IsEnabled);
             Assert.Equal("dummy-private", Field<TextBox>(window, "AdminPassword").Text);
             var gameLog = string.Join('\n', Enumerable.Range(0, 200).Select(i => $"12:00:{i % 60:00}  [Dummy server] fixture log entry {i} " + new string('x', 150)));
             window.DisplayServerLog(gameLog);
@@ -140,7 +280,7 @@ public class ServerFlowsTests : IsolatedDesktopTest
         Assert.Equal(betaBytes, File.ReadAllBytes(sourceWorld)); Assert.Equal(sourceConfig, File.ReadAllBytes(sourceProfile.ConfigPath));
         Assert.NotEqual(sourceProfile.InstallPath, beta.InstallPath);
         Assert.False(beta.AutoBackup); Assert.False(beta.AutoUpdate); Assert.Equal(0, fixture.Runtime.Starts);
-        await WaitState(fixture, false);
+        await WaitState(fixture.Window, false);
         Capture(window, "servers-dark.png");
         var theme = Application.Current!.RequestedThemeVariant;
         Application.Current.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
@@ -159,7 +299,7 @@ public class ServerFlowsTests : IsolatedDesktopTest
         Assert.Equal("Test Beta edited", fixture.Store.Read("settings.json", () => new ManagerSettings()).Servers.Single(p => p.Id == beta.Id).Name);
         Assert.Equal(Path.GetDirectoryName(betaWorld), Path.Combine(beta.SavedPath, "SaveGames"));
         Assert.Equal(betaBytes, File.ReadAllBytes(betaWorld));
-        await WaitState(fixture, false);
+        await WaitState(fixture.Window, false);
         Type(window, "GameServerName", "Beta game name edited");
         Click(window, Field<Button>(window, "SaveGameConfigurationButton")); await Accept(window, "Write configuration");
         await Until(() => model.Notice.StartsWith("Game configuration saved") && !model.Busy);
@@ -168,7 +308,7 @@ public class ServerFlowsTests : IsolatedDesktopTest
         betaConfig = File.ReadAllBytes(beta.ConfigPath);
         window.ShowPage(WorkspacePage.Servers);
 
-        await WaitState(fixture, false);
+        await WaitState(fixture.Window, false);
         Click(window, Field<Button>(window, "StartButton"));
         await Until(() => fixture.Runtime.Running(beta) && !model.Busy);
         await fixture.Window.RefreshServersAsync(); Assert.True(model.CanStop); Assert.False(model.CanStart);
@@ -188,7 +328,7 @@ public class ServerFlowsTests : IsolatedDesktopTest
         await Until(() => model.SelectedProfile?.Id == beta.Id && model.CanStop);
         Click(window, Field<Button>(window, "StopButton")); await Accept(window, "Stop server");
         await Until(() => !fixture.Runtime.Running(beta) && !model.Busy);
-        await WaitState(fixture, false);
+        await WaitState(fixture.Window, false);
         Assert.False(Field<Button>(window, "StopButton").IsEnabled); Assert.False(Field<Button>(window, "RestartButton").IsEnabled);
         Assert.Equal(1, fixture.Runtime.Starts); Assert.Equal(1, fixture.Runtime.Stops);
 
@@ -430,12 +570,12 @@ public class ServerFlowsTests : IsolatedDesktopTest
         Click(fixture.Window, list.ContainerFromIndex(index)!);
         Assert.Equal(index, list.SelectedIndex);
         Assert.Equal(model.ServerRows[index].Id, model.SelectedProfile?.Id);
-        await WaitState(fixture, fixture.Runtime.Running(model.SelectedProfile!));
+        await WaitState(fixture.Window, fixture.Runtime.Running(model.SelectedProfile!));
     }
-    private static async Task WaitState(Lab fixture, bool running)
+    private static async Task WaitState(MainWindow window, bool running)
     {
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        do { await fixture.Window.RefreshServersAsync(); var model = (WorkspaceModel)fixture.Window.DataContext!; Dispatcher.UIThread.RunJobs(); if (model.ServerRunning == running && !model.Busy) return; await Task.Delay(50, deadline.Token); } while (true);
+        do { await window.RefreshServersAsync(); var model = (WorkspaceModel)window.DataContext!; Dispatcher.UIThread.RunJobs(); if (model.ServerRunning == running && !model.Busy) return; await Task.Delay(50, deadline.Token); } while (true);
     }
 
     private sealed class Lab : IAsyncDisposable

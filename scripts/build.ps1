@@ -9,9 +9,9 @@ try {
     if(-not $output.StartsWith($root+[IO.Path]::DirectorySeparatorChar,[StringComparison]::OrdinalIgnoreCase)){throw 'Build output must be inside the repository'}
     if((Test-Path -LiteralPath $output) -and (Get-ChildItem -LiteralPath $output -Force | Select-Object -First 1)){throw 'Choose an empty output folder; existing builds are preserved'}
     if(-not $SkipTests){
-        & $dotnet test tests/Wyrmwatch.Core.Tests -c Release
+        & $dotnet test tests/Wyrmwatch.Core.Tests -c Release -- RunConfiguration.TreatNoTestsAsError=true
         if($LASTEXITCODE -ne 0){throw 'Core checks failed'}
-        & $dotnet test tests/Wyrmwatch.Desktop.Tests -c Release
+        & $dotnet test tests/Wyrmwatch.Desktop.Tests -c Release -- RunConfiguration.TreatNoTestsAsError=true
         if($LASTEXITCODE -ne 0){throw 'UI smoke checks failed'}
     }
     $staging=Join-Path (Split-Path -Parent $output) ('.publish-'+$Runtime+'-'+[Guid]::NewGuid().ToString('N'))
@@ -30,8 +30,7 @@ try {
         $componentPath=Join-Path $staging $component
         if(-not (Test-Path -LiteralPath $componentPath)){continue}
         $assemblyInputs=Join-Path $componentPath 'package-assembly-inputs.txt'
-        & $dotnet run --file scripts/verify-published-assemblies.cs -- $assemblyInputs $componentPath
-        if($LASTEXITCODE -ne 0){throw "Assembly preservation check failed: $component"}
+        & ./scripts/verify-published-assemblies.ps1 -InputManifest $assemblyInputs -PublishDirectory $componentPath -RequireIdentical:($Runtime -eq 'win-x64')
         foreach($input in Get-Content -LiteralPath $assemblyInputs) {
             $name=[IO.Path]::GetFileName($input)
             if(-not (Test-Path -LiteralPath (Join-Path $componentPath $name))){$null=$retired.Add($name)}

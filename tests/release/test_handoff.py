@@ -226,6 +226,51 @@ class HandoffTests(unittest.TestCase):
                 self.assertIn("waiting for both", self.handoff.run())
                 self.assertEqual(writes, len(self.api.mutations))
 
+    def test_dispatch_at_source_commit_must_still_pin_approved_tag_and_sha(self):
+        self.ready(); self.approved()
+        writes = len(self.api.mutations)
+        for title in (None, "Package v9.9.9 at " + HEAD, f"Package v{VERSION} at " + "e" * 40):
+            with self.subTest(title=title):
+                self.api.runs[2].update(event="workflow_dispatch", head_branch="master", display_title=title)
+                self.assertIsNone(self.handoff.discover(self.manager, packages=True))
+                with self.assertRaises(policy.ReleaseError):
+                    self.manager.publish(2, self.manager.tag)
+                self.assertEqual(writes, len(self.api.mutations))
+
+    def test_recheck_before_publish_blocks_reruns_and_unrelated_guard_failures(self):
+        for state in ("in_progress", "cancelled", "extra_guard", "legacy_dispatch"):
+            with self.subTest(state=state):
+                self.setUp()
+                self.ready(); self.approved()
+                writes = len(self.api.mutations)
+                run_id = self.handoff.discover(self.manager, packages=True)
+                self.api.extra_failed_job = state == "extra_guard"
+                if state == "in_progress":
+                    self.api.runs[2].update(status="in_progress", conclusion=None)
+                if state == "cancelled":
+                    self.api.runs[2].update(conclusion="cancelled")
+                if state == "legacy_dispatch":
+                    self.api.legacy_publish_failure = True
+                    self.api.runs[2].update(event="workflow_dispatch", head_branch="master",
+                                            display_title=self.manager.package_title(), conclusion="failure")
+                with self.assertRaises(policy.ReleaseError):
+                    self.manager.publish(run_id, self.manager.tag)
+                self.assertEqual(writes, len(self.api.mutations))
+
+    def test_truncated_job_inventory_blocks_publication(self):
+        self.ready(); self.approved()
+        writes = len(self.api.mutations)
+        original = self.api.api
+        def truncated(path, *args):
+            result = original(path, *args)
+            if "/jobs?" in path:
+                result["total_count"] += 1
+            return result
+        with patch.object(self.api, "api", side_effect=truncated):
+            with self.assertRaisesRegex(policy.ReleaseError, "Incomplete verification"):
+                self.manager.publish(2, self.manager.tag)
+        self.assertEqual(writes, len(self.api.mutations))
+
     def test_pinned_source_metadata_is_bounded_and_validated(self):
         for alteration in ("size", "encoding", "type", "base64", "length"):
             with self.subTest(alteration=alteration):

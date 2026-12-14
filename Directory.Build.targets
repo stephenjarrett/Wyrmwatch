@@ -1,6 +1,16 @@
 <Project>
+  <Target Name="RecordWindowsPublishInputs" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(WyrmwatchCompactPublish)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <ItemGroup>
+      <WindowsLibrary Include="@(ResolvedFileToPublish)"
+                      Condition="'%(ResolvedFileToPublish.Extension)' == '.dll' and '%(ResolvedFileToPublish.RelativePath)' == '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)'" />
+    </ItemGroup>
+    <MakeDir Directories="$(PublishDir)" />
+    <WriteLinesToFile File="$(PublishDir)package-assembly-inputs.txt"
+                      Lines="@(WindowsLibrary->'%(FullPath)')" Overwrite="true" />
+  </Target>
   <Target Name="KeepWholePublishedAssemblies" AfterTargets="PrepareForILLink"
-          Condition="'$(WyrmwatchCompactPublish)' == 'true'">
+          Condition="'$(WyrmwatchCompactPublish)' == 'true' and '$(RuntimeIdentifier)' != 'win-x64'">
     <ItemGroup>
       <!-- Override package/framework metadata too: never remove types or members. -->
       <ManagedAssemblyToLink>

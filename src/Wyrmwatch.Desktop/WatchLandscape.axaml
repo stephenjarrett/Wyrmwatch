@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Wyrmwatch.Desktop.WatchLandscape" IsHitTestVisible="False" ClipToBounds="True">
+  <UserControl.Background>
+    <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+      <GradientStop Offset=".49" Color="#24234C" />
+      <GradientStop Offset=".51" Color="#15152E" />
+    </LinearGradientBrush>
+  </UserControl.Background>
+  <Viewbox Stretch="Uniform" VerticalAlignment="Center">
+    <Canvas Width="520" Height="184">
+      <Canvas.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#24234C" />
+          <GradientStop Offset=".42" Color="#6458AE" />
+          <GradientStop Offset=".72" Color="#E990A1" />
+          <GradientStop Offset="1" Color="#FFC191" />
+        </LinearGradientBrush>
+      </Canvas.Background>
+      <!-- The same skyline fills the introduction and the selected server header. -->
+      <Ellipse Canvas.Left="245" Canvas.Top="-23" Width="212" Height="212">
+        <Ellipse.Fill>
+          <RadialGradientBrush>
+            <GradientStop Offset="0" Color="#FFF3B5" />
+            <GradientStop Offset=".43" Color="#66FFBFA6" />
+            <GradientStop Offset="1" Color="#00FFBFA6" />
+          </RadialGradientBrush>
+        </Ellipse.Fill>
+      </Ellipse>
+      <Ellipse Canvas.Left="309" Canvas.Top="41" Width="84" Height="84" Fill="#FFDBAF" />
+      <Path Fill="#FFEFDB" Data="M177 24h2v2h-2z M225 57h1.5v1.5h-1.5z M246 14h1.5v1.5h-1.5z M291 43h1.5v1.5h-1.5z M320 23h2v2h-2z M353 15h1v1h-1z M444 49h2v2h-2z M408 28h1.5v1.5h-1.5z M485 14h2v2h-2z M202 48l1.1 4.5 4 1-4 1-1.1 4.5-1-4.5-4-1 4-1z M462 22l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" />
+      <Path Fill="#7FF9CBC2" Data="M170 85L275 80 250 85z M301 101L397 96 426 99z M330 75L432 68 465 71z M115 69L231 64 206 68z" />
+      <Path Fill="#8565A4" Data="M0 125L95 72 129 98 186 65 232 104 251 97 261 102 282 87 326 122 361 93 371 97 398 85 413 92 458 63 477 73 487 68 520 89V184H0Z" />
+      <Path Fill="#C68EAF" Data="M186 65l46 39-33-13 3 5-28-18z M282 87l44 35-28-13 4 4-12-5z M458 63l-29 33 15-9 1 7 13-17 8 3z" />
+      <Path Fill="#524586" Data="M0 113L108 82 182 110 215 105 252 131 290 118 303 121 323 113 346 118 365 107 385 115 416 108 482 77 520 99V184H0Z" />
+      <!-- Winged silhouette and a tapering tail above the pass. -->
+      <Path Fill="#231F45" Data="M302 66Q288 61 282 54L276 55 270 52Q257 48 246 58L240 59 237 56 244 55 246 50 244 44 249 48 254 45 251 49 263 47Q256 33 225 24Q261 21 275 43Q275 23 304 12L293 27Q306 24 315 29Q295 30 288 43Q281 40 279 48L284 49 288 46 287 52Q293 60 305 62Q316 63 316 56Q321 66 302 66Z" />
+      <Path Fill="#342E61" Data="M0 145L97 116 151 124 188 143 223 135 247 141 263 135 292 144 335 133 365 139 405 124 466 129 517 97 520 184H0Z" />
+      <!-- Watchtower, lanterns and the high ridge. -->
+      <Path Fill="#201D42" Data="M338 146L367 134 371 124 379 121 379 91 375 91 384 72 393 91 390 91 390 98 398 98 398 73 394 69 393 64 416 64 415 69 411 73 411 103 418 103 418 92 415 91 424 73 432 91 429 92 429 123 448 129 466 123 477 131 520 105V184H315Z M395 62L403 40 404 27 406 40 414 62Z" />
+      <Path Fill="#E58DAB" Data="M405 28Q415 26 422 32L432 32Q425 37 415 34L405 34Z" />
+      <Path Fill="#FFD99F" Data="M400 65h2v4h-2z M404 65h2v4h-2z M408 65h2v4h-2z M402 79h3v7h-3z M383 95h2v4h-2z M422 96h2v5h-2z M391 107h2v4h-2z M407 105h2v5h-2z M402 120v-4a3 3 0 0 1 6 0v4z" />
+      <Path Fill="#15152E" Data="F1 M0 162L130 132 194 140 253 162 303 152 335 156 371 143 400 142 435 133 482 142 520 129V184H0Z
+        M210 157l10-20-5 2 8-16-4 2 8-22 8 22-4-2 8 16-5-2 10 20Z
+        M239 166l7-14-4 1 7-14-3 1 7-18 7 18-3-1 7 14-4-1 7 14Z
+        M316 162l7-14-4 1 7-14-3 1 7-18 7 18-3-1 7 14-4-1 7 14Z
+        M341 155l6-12-3 1 6-13-3 1 6-16 6 16-3-1 6 13-3-1 6 12Z
+        M441 150l10-19-5 2 8-16-4 1 9-23 9 23-4-1 8 16-5-2 10 19Z
+        M465 147l13-24-7 2 12-21-5 2 10-25 10 25-5-2 12 21-7-2 13 24Z
+        M493 148l13-29-6 3 11-24-5 2 11-32 10 32V148Z" />
+    </Canvas>
+  </Viewbox>
+</UserControl>

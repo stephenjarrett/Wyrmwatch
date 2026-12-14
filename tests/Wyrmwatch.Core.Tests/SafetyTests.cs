@@ -6,7 +6,9 @@ namespace Wyrmwatch.Core.Tests;
 
 public sealed class Fixture : IDisposable
 {
-    public string Root { get; } = Path.Combine(Path.GetTempPath(), "wyrmwatch-test-" + Guid.NewGuid().ToString("N"));
+    // Leave room under Windows MAX_PATH for the helper's hash and .config lookup.
+    private const string Prefix = "ww-test-";
+    public string Root { get; } = Directory.CreateTempSubdirectory(Prefix).FullName;
     public ServerProfile Profile { get; }
     public Fixture()
     {
@@ -19,7 +21,7 @@ public sealed class Fixture : IDisposable
     public void Dispose()
     {
         var expected = Path.Combine(Path.GetTempPath(), Path.GetFileName(Root));
-        if (SafePaths.Same(Root, expected) && Path.GetFileName(Root).StartsWith("wyrmwatch-test-")) Directory.Delete(Root, true);
+        if (SafePaths.Same(Root, expected) && Path.GetFileName(Root).StartsWith(Prefix, StringComparison.Ordinal)) Directory.Delete(Root, true);
     }
 }
 
@@ -39,6 +41,51 @@ public class SafetyTests
         using (var zip = ZipFile.Open(backup.Path, ZipArchiveMode.Update))
         { zip.GetEntry("SaveGames/world.sav")!.Delete(); using var writer = new StreamWriter(zip.CreateEntry("SaveGames/world.sav").Open()); writer.Write("corrupted"); }
         await Assert.ThrowsAsync<IOException>(() => engine.VerifyAsync(backup.Path, f.Profile));
+    }
+    [Theory]
+    [InlineData("truncated zip")]
+    [InlineData("null file")]
+    [InlineData("invalid root")]
+    [InlineData("missing payload")]
+    [InlineData("duplicate entry")]
+    public async Task DamagedArchiveDoesNotHideOrDisplaceAValidRecoveryPoint(string damage)
+    {
+        using var f = new Fixture(); var engine = new BackupEngine();
+        var p = f.Profile with { RetainBackups = 1 };
+        var good = await engine.CreateAsync(p, "Keep", false);
+        var broken = Path.Combine(p.BackupPath, $"dw-{p.Id}-broken.zip");
+        if (damage == "truncated zip") File.WriteAllBytes(broken, [0x50, 0x4b]);
+        else
+        {
+            File.Copy(good.Path, broken);
+            using var zip = ZipFile.Open(broken, ZipArchiveMode.Update);
+            var manifest = good.Manifest with { Created = good.Manifest.Created.AddHours(1), Files = [.. good.Manifest.Files] };
+            switch (damage)
+            {
+                case "null file": manifest.Files[0] = null!; break;
+                case "invalid root": manifest = manifest with { Installation = p.InstallPath + "\0" }; break;
+                case "missing payload": zip.GetEntry(manifest.Files[0].Entry)!.Delete(); break;
+                case "duplicate entry": manifest.Files[1] = manifest.Files[0]; break;
+            }
+            zip.GetEntry("manifest.json")!.Delete();
+            using var output = zip.CreateEntry("manifest.json").Open();
+            JsonSerializer.Serialize(output, manifest, JsonStore.Options);
+        }
+        Assert.Equal(good.Path, Assert.Single(engine.List(p)).Path);
+        await Assert.ThrowsAsync<IOException>(() => engine.VerifyAsync(broken, p));
+        engine.Prune(p);
+        Assert.True(File.Exists(broken));
+        await engine.VerifyAsync(good.Path, p);
+    }
+    [Fact] public async Task BackupsAndRestoredPasswordsArePrivateOnUnix()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var f = new Fixture(); var engine = new BackupEngine();
+        var backup = await engine.CreateAsync(f.Profile, "Test", false);
+        const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(backup.Path));
+        await engine.RestoreAsync(f.Profile, backup.Path, () => Task.FromResult(true));
+        Assert.Equal(ownerOnly, File.GetUnixFileMode(f.Profile.ConfigPath));
     }
     [Fact] public async Task RetentionLeavesUnrelatedAndOtherProfileFiles()
     {
@@ -112,6 +159,20 @@ public class SafetyTests
     {
         using var f = new Fixture(); var values = GameConfiguration.Read(f.Profile.ConfigPath); values["ServerName"] = "Oops\nAdminPassword=changed";
         Assert.Throws<ArgumentException>(() => GameConfiguration.Merge("", values));
+    }
+    [Theory]
+    [InlineData("AdminPassword", " leading")]
+    [InlineData("AdminPassword", "trailing ")]
+    [InlineData("WorldPassword", "  ")]
+    [InlineData("WorldPassword", "word\t")]
+    public void PasswordsMustSurviveTheIniRoundTrip(string key, string invalid)
+    {
+        using var f = new Fixture();
+        var values = GameConfiguration.Read(f.Profile.ConfigPath);
+        values[key] = invalid;
+        Assert.Throws<ArgumentException>(() => GameConfiguration.Merge("", values));
+        values[key] = "internal space";
+        Assert.Equal(values[key], GameConfiguration.ReadText(GameConfiguration.Merge("", values))[key]);
     }
     [Fact] public void PublicBuildDoesNotConfuseBetaWithPublic()
     {

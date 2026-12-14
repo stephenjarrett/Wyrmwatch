@@ -5,7 +5,7 @@ using Wyrmwatch.Core;
 
 namespace Wyrmwatch.Desktop;
 
-internal enum WorkspacePage { Servers, ServerSettings, Resources, Automation, Backups, Activity, AppSettings, Help, AppUpdates }
+internal enum WorkspacePage { Servers, Resources, GameLog, Backups, Automation, ServerSettings, AppSettings, AppUpdates, Activity, Help }
 
 public sealed class ServerRow(ServerProfile profile) : INotifyPropertyChanged
 {
@@ -13,6 +13,10 @@ public sealed class ServerRow(ServerProfile profile) : INotifyPropertyChanged
     public string Id => profile.Id;
     public string Name => profile.Name;
     public string Path => profile.InstallPath;
+    public string Folder => FolderName(profile);
+    internal static string FolderName(ServerProfile server) => System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(server.InstallPath));
+    public string Description => $"{Name} · {Status}\n{Metrics}\n{Path}";
+    public bool Running => Status == "Running";
     public string StatusIcon => Status switch { "Running" => "●", "Stopped" => "○", "Needs attention" or "Recovery required" => "!", _ => "…" };
     public string Status { get; private set; } = "Checking…";
     public string Metrics { get; private set; } = "Waiting for the manager";
@@ -20,7 +24,14 @@ public sealed class ServerRow(ServerProfile profile) : INotifyPropertyChanged
     public void Update(ServerSnapshot? state, bool recoveryRequired = false)
     {
         var status = recoveryRequired ? "Recovery required" : state is null ? "Checking…" : !state.Accessible ? "Needs attention" : state.Running ? "Running" : "Stopped";
-        var metrics = recoveryRequired ? "Interrupted restore — recover it from Backups before starting." : state is null ? "Waiting for the manager" : !state.Accessible ? state.ActivityReason : !state.Running ? $"UDP {profile.Port} · {(File.Exists(profile.Launcher) ? "Ready to start" : "Launcher missing")}" : $"{state.Players?.ToString() ?? "?"} players · CPU {state.CpuPercent:0.0}% · {state.MemoryBytes / 1073741824d:0.0} GB";
+        var metrics = (recoveryRequired, state) switch
+        {
+            (true, _) => "Interrupted restore — recover it from Backups before starting.",
+            (_, null) => "Waiting for the manager",
+            (_, { Accessible: false }) => state.ActivityReason,
+            (_, { Running: false }) => $"UDP {profile.Port}   ·   {Folder}",
+            _ => $"{state.Players?.ToString() ?? "?"} players · CPU {state.CpuPercent:0.0}% · {state.MemoryBytes / 1073741824d:0.0} GB"
+        };
         if (Status == status && Metrics == metrics) return;
         Status = status; Metrics = metrics; PropertyChanged?.Invoke(this, new(null));
     }
@@ -43,7 +54,6 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
 {
     public WorkspaceModel()
     {
-        Profiles.CollectionChanged += (_, _) => { Refresh(nameof(NoServers)); Refresh(nameof(ServerCount)); };
         Backups.CollectionChanged += (_, _) => { Refresh(nameof(NoBackups)); Refresh(nameof(CanCreateFirstBackup)); };
     }
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -51,9 +61,8 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     private void Set<T>(ref T field, T value, [CallerMemberName] string? name = null) { if (EqualityComparer<T>.Default.Equals(field, value)) return; field = value; Refresh(name); }
     public ObservableCollection<ServerProfile> Profiles { get; } = [];
     public ObservableCollection<ServerRow> ServerRows { get; } = [];
-    private ServerRow? selectedRow;
-    public ServerRow? SelectedRow { get => selectedRow; set => Set(ref selectedRow, value); }
-    public string ServerCount => $"{Profiles.Count} saved server{(Profiles.Count == 1 ? "" : "s")}";
+    public ServerRow? SelectedRow => ServerRows.FirstOrDefault(row => row.Id == SelectedProfile?.Id);
+    public ServerRow? HighlightedServer => IsServerPage ? SelectedRow : null;
     public bool CanManage => !Busy && !Program.Demo;
     public void SyncRows()
     {
@@ -63,8 +72,7 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
             var row = ServerRows.FirstOrDefault(r => r.Id == profile.Id);
             if (row is null) ServerRows.Add(new(profile)); else row.Replace(profile);
         }
-        SelectedRow = ServerRows.FirstOrDefault(r => r.Id == SelectedProfile?.Id);
-        Refresh(nameof(ServerCount));
+        Refresh(nameof(SelectedRow)); Refresh(nameof(HighlightedServer));
     }
     public ObservableCollection<BackupRow> Backups { get; } = [];
     public void SyncBackups(IReadOnlyList<BackupInfo> backups)
@@ -87,9 +95,12 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
         {
             if (selectedProfile?.Id != value?.Id)
             {
+                if (selectedProfile is not null) ClearErrorFor(selectedProfile.Id);
                 serverRunning = null; hasObservation = false; inspectionUnknown = false; refreshFailed = false;
                 refreshing = value is not null; inspectionReason = ""; resourceSamples = 0; backupSelected = false;
                 lastRefresh = null;
+                Backups.Clear(); backup = "No recovery points yet"; diskFree = "—";
+                diagnostics = "Select a server, then refresh diagnostics.";
             }
             Set(ref selectedProfile, value); Refresh(null);
         }
@@ -97,12 +108,19 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     public bool HasServer => SelectedProfile is not null;
     public bool NoServer => !HasServer;
     public string ServerName => SelectedProfile?.Name ?? "No server connected";
+    public string ServerLocation => SelectedProfile is { } p ? $"UDP {p.Port}   ·   {ServerRow.FolderName(p)}" : "";
     public string ServerPath => SelectedProfile?.InstallPath ?? "";
     private bool recoveryPending;
     public bool RecoveryPending { get => recoveryPending; set { Set(ref recoveryPending, value); RefreshActions(); } }
     public string RecoveryHint => "An interrupted restore needs recovery. Start, configuration changes and updates are blocked. Open Backups and recover the interrupted restore while the server is stopped; retained files remain available.";
+    private bool writingProfile;
+    internal bool WritingProfile
+    {
+        get => writingProfile;
+        set { writingProfile = value; Refresh(nameof(Busy)); RefreshActions(); }
+    }
     private bool busy;
-    public bool Busy { get => busy || OperationActive; set { Set(ref busy, value); RefreshActions(); } }
+    public bool Busy { get => busy || OperationActive || writingProfile; set { Set(ref busy, value); RefreshActions(); } }
     public bool CanAct => HasServer && !Busy && !Program.Demo && !RecoveryPending;
     public bool CanRecover => HasServer && !Busy && !Program.Demo && RecoveryPending && ServerRunning == false;
     private bool? serverRunning;
@@ -130,7 +148,6 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     public bool BackupSelected { get => backupSelected; set { Set(ref backupSelected, value); RefreshActions(); } }
     public bool CanRestoreSelected => CanRestore && BackupSelected;
     public bool CanVerifySelected => HasServer && !Busy && !Program.Demo && BackupSelected;
-    public bool NoServers => Profiles.Count == 0;
     public bool NoBackups => HasServer && Backups.Count == 0;
     public bool CanCreateFirstBackup => NoBackups && CanAct;
     public bool ShowStart => ServerRunning != true;
@@ -138,11 +155,11 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     private bool installedBuildKnown;
     public bool InstalledBuildKnown { get => installedBuildKnown; set { Set(ref installedBuildKnown, value); RefreshActions(); } }
     public bool CanUpdate => CanAct && InstalledBuildKnown;
-    public string UpdateHint => !HasServer ? "Choose a server before checking its game update." : Program.Demo ? "Server actions are disabled in the demo workspace." : Busy ? "Wait for the current operation to finish before applying a game update." : RecoveryPending ? "Recover the interrupted restore in Backups before applying a game update." : InstalledBuildKnown ? "Game updates require a verified backup and no connected players. Unknown player activity defers the update." : "Apply game update is unavailable until the installed Steam build is known. Check for updates to review build information; no server files are changed by the check.";
+    public string UpdateHint => !HasServer ? "Choose a server before checking its game update." : Program.Demo ? "Server actions are disabled in the demo workspace." : Busy ? "Wait for the current operation to finish before applying a game update." : RecoveryPending ? "Recover the interrupted restore in Backups before applying a game update." : InstalledBuildKnown ? "Game updates require a verified backup and no connected players. Unknown player activity defers the update." : "Check for updates to identify the installed Steam build before applying an update.";
     public string StartHint => !HasServer ? "Choose or create a server before starting." : Program.Demo ? "Server actions are disabled in the demo workspace." : Busy ? "Wait for the current operation to finish before starting." : RecoveryPending ? "Recover the interrupted restore in Backups before starting this server." : ServerRunning == false && OtherRunningServer is { } running ? $"{running.Name} is running. Open that server and stop it before starting this connection. Selecting a server does not stop it." : ServerRunning == false && OtherServerStateUnknown ? "Another saved server cannot be inspected. Check its state before starting this connection." : ServerRunning switch
     {
-        true => "This server is already running.",
-        false => "Start launches this connection. Verify the world in game, then create a backup.",
+        true => "Stop or restart backs up this server first and disconnects players.",
+        false => "Start the server, check your world in game, then create a backup.",
         _ => ServerStateHint
     };
     public string StartHelpDestination => !HasServer ? "Servers" : Busy || Program.Demo ? "Activity" : RecoveryPending ? "Backups" : ServerRunning is null ? "Refresh" : ServerRunning == false && OtherRunningServer is not null ? "RunningServer" : ServerRunning == false && OtherServerStateUnknown ? "Refresh" : "Activity";
@@ -200,6 +217,7 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     {
         if (!HasServer) return;
         refreshing = false; inspectionUnknown = true; refreshFailed = true; inspectionReason = reason;
+        SelectedRow?.Update(ServerSnapshot.Offline with { Accessible = false, ActivityReason = reason }, RecoveryPending);
         ServerRunning = null; RefreshObservation(); RefreshActions();
     }
     public void RecordResourceSample()
@@ -213,7 +231,8 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
         foreach (var name in new[] { nameof(Refreshing), nameof(FirstLoading), nameof(StateStale), nameof(InspectionUnknown), nameof(ServerStateHint), nameof(InspectionDetail), nameof(ShowResourceEmpty), nameof(ResourcesHint), nameof(StatusChipText), nameof(StatusChipIcon), nameof(StartHint), nameof(StartHelpText), nameof(RestoreHint), nameof(RestoreHelpText) }) Refresh(name);
     }
 
-    private bool operationActive;
+    private bool operationActive, lastOperationFailed;
+    public bool LastOperationFailed => lastOperationFailed;
     private string operationTitle = "", operationServer = "", operationPhase = "", operationLatestActivity = "", lastCompletion = "";
     private DateTimeOffset operationStarted, operationUpdated, operationClock;
     public bool OperationActive => operationActive;
@@ -254,6 +273,8 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
         operationClock = now ?? DateTimeOffset.Now;
         operationActive = false; operationPhase = outcome is "Finished" or "Interrupted" or "Deferred" or "State unverified" ? outcome : !succeeded ? "Failed" : summary?.StartsWith("Waiting", StringComparison.Ordinal) == true ? "Deferred" : "Completed";
         if (!string.IsNullOrWhiteSpace(summary)) { operationLatestActivity = summary; operationUpdated = operationClock; }
+        lastOperationFailed = !succeeded;
+        Refresh(nameof(LastOperationFailed));
         lastCompletion = $"Last operation: {(operationPhase == "Completed" ? "✓" : operationPhase == "Failed" ? "!" : "•")} {operationTitle} · {operationServer} · {operationPhase} at {operationClock.LocalDateTime:MMM d, h:mm tt}";
         Busy = false; RefreshOperation(); Refresh(nameof(LastCompletion)); Refresh(nameof(HasLastCompletion));
         Announce($"{operationTitle}. {operationPhase}. {summary}");
@@ -296,8 +317,19 @@ public sealed class WorkspaceModel : INotifyPropertyChanged
     {
         foreach (var name in new[] { nameof(HasError), nameof(ErrorSummary), nameof(ErrorDetail), nameof(ErrorActionText), nameof(ErrorDestination) }) Refresh(name);
     }
-    private bool showServerPicker = true;
-    public bool ShowServerPicker { get => showServerPicker; set => Set(ref showServerPicker, value); }
+    private bool isServerPage = true;
+    public bool IsServerPage
+    {
+        get => isServerPage;
+        internal set
+        {
+            if (value == isServerPage) return;
+            isServerPage = value;
+            Refresh(); Refresh(nameof(HighlightedServer)); Refresh(nameof(ShowServerHeader)); Refresh(nameof(ShowWelcomeLink));
+        }
+    }
+    public bool ShowWelcomeLink => !IsServerPage && NoServer;
+    public bool ShowServerHeader => IsServerPage && HasServer;
     private string pageTitle = "Servers";
     public string PageTitle { get => pageTitle; set => Set(ref pageTitle, value); }
     private string status = "Not connected";

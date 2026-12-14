@@ -32,14 +32,14 @@ An X11/XWayland desktop and Avalonia's system libraries are required. Linux mana
 
 ## First launch
 
-On Servers, choose **Create a server** for a fresh world or **Import a world** to copy an existing world into a new managed server. Both flows use a new installation under your home folder's `WyrmwatchServers` and a separate backup folder under `WyrmwatchBackups`. Review the storage name and complete paths before confirmation.
+In the sidebar, choose **Create Server** for a fresh world or **Import World** to copy an existing world into a new managed server. Both flows use a new installation under your home folder's `WyrmwatchServers` and a separate backup folder under `WyrmwatchBackups`. Review the storage name and complete paths before confirmation.
 
 ### Create a server
 
 1. Enter the server/world names and paste your **Dragonwilds Player ID** from the bottom of the game's Settings menu (use its Copy button).
 2. Review the storage name, managed locations, default UDP port 7777, generated admin password, and optional world password. The admin password grants game-side administration. The world password controls access and supersedes a password stored in a world; leaving it blank permits anyone who can reach the server to join.
 3. Confirm the review to download the dedicated server and write the required settings. Details are recorded in Activity.
-4. When setup completes, press **Start** on Servers to create the world. Find it by its exact name in the game's Public Worlds tab. Use Help & diagnostics for firewall/router guidance, and create your first backup after playing.
+4. When setup completes, press **Start server** on **Overview** to create the world. Find it by its exact name in the game's Public Worlds tab. Use Help & diagnostics for firewall/router guidance, and create your first backup after playing.
 
 ### Import a world
 
@@ -58,9 +58,13 @@ If a completed setup has no saved connection after an interruption, reopen its o
 
 ## Editing a server
 
-Choose **Edit server** on Servers, or open **Server settings** in the sidebar. Owner ID, fallback world name, passwords and port belong to the selected server; installation and save locations are read-only. Game configuration can be saved only while that server is confirmed stopped. **App settings** contains appearance, language, desktop behavior.
+Select a server in the sidebar. A checkmark identifies the selection. The status beside each server tells you which one is running. Switching keeps the current tab open and leaves game processes alone. If you have unsaved changes, choose **Cancel** to keep editing or **Discard and switch** to open the other server.
 
-Use **Schedules** on Servers (or **Automation**) for Dragonwilds game updates. Checks default to **60 minutes** and can be set to **30 minutes or longer**. Automatic installation waits until the server has been empty for 60 seconds; unknown player activity defers it. Scheduled backups have their own interval in hours. Wyrmwatch app releases are checked manually on App updates.
+**Overview**, **Resources**, **Game log**, **Backups**, **Automation** and **Server settings** apply to the server named in the header. Open **Server settings** to edit the owner ID, fallback world name, passwords and port. Installation and save locations are read-only. Saving game configuration requires a confirmed stop.
+
+Under **Application**, open **Activity** for operation history and the manager log across all servers. **App settings** contains appearance, language and desktop preferences. Select any server to return to the last server tab.
+
+Use **Automation** for Dragonwilds game updates. Checks default to **60 minutes** and can be set to **30 minutes or longer**. Automatic installation waits until the server has been empty for 60 seconds; unknown player activity defers it. Scheduled backups have their own interval in hours. Wyrmwatch app releases are checked manually on App updates.
 
 ## Upgrade and uninstall
 

@@ -29,13 +29,15 @@ public sealed class CreateServerDialog : Window
     private readonly TextBox locations = new() { Name = "CreateManagedLocations", IsReadOnly = true, TextWrapping = TextWrapping.Wrap };
     private readonly TextBox admin = new() { Name = "CreateAdminPassword", PasswordChar = '●', Text = ServerCreationPlan.GeneratePassword() };
     private readonly TextBox password = new() { Name = "CreateWorldPassword", PasswordChar = '●' };
+    private readonly CheckBox reveal = new() { Name = "CreateRevealPasswords", Content = "Show passwords" };
     private readonly NumericUpDown port = new() { Name = "CreatePort", Value = 7777, Minimum = 1024, Maximum = 65535, FormatString = "0" };
-    private readonly TextBlock stepLabel = Hint("");
-    private readonly TextBlock summary = new() { Name = "CreateReview", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock stepLabel = new() { Classes = { "eyebrow" }, TextWrapping = TextWrapping.Wrap };
+    private readonly ProgressBar stepProgress = new() { Name = "CreateStepProgress", Maximum = 3, Height = 4 };
+    private readonly TextBlock summary = new() { Name = "CreateReview", TextWrapping = TextWrapping.Wrap, LineHeight = 22 };
     private readonly StackPanel preparedReview = new() { Name = "PreparedSetupReview", Spacing = 12, IsVisible = false };
     private readonly StackPanel normalReview = new() { Name = "CreateStructuredReview", Spacing = 12, IsVisible = false };
     private readonly Expander importAdvancedWorld = new() { Name = "ImportAdvancedWorld", Header = "Advanced: fallback world name" };
-    private readonly TextBlock message = new() { Name = "CreateMessage", TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock message = new() { Name = "CreateMessage", TextWrapping = TextWrapping.Wrap, IsVisible = false };
     private readonly ProgressBar progress = new() { Name = "CreateProgress", IsIndeterminate = true, IsVisible = false, Height = 4 };
     private readonly TextBlock operationTitle = new() { Name = "CreateOperationTitle", FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock operationPhase = new() { Name = "CreateOperationPhase", TextWrapping = TextWrapping.Wrap };
@@ -95,15 +97,19 @@ public sealed class CreateServerDialog : Window
         failureCard = ReviewCard(new StackPanel { Spacing = 8, Children = { new TextBlock { Text = "SETUP NEEDS ATTENTION", Classes = { "eyebrow" } }, failureHint, failureAction,
             new Expander { Header = "Technical details", Content = failureDetails } } });
         failureCard.Name = "CreateFailureCard"; failureCard.IsVisible = false;
+        failureCard.Classes.Add("attention");
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
         AutomationProperties.SetLiveSetting(operationPhase, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(stepLabel, AutomationLiveSetting.Polite);
+        AutomationProperties.SetName(stepProgress, "Setup step");
         AutomationProperties.SetName(preparedPicker, "Prepared setup to verify");
         AutomationProperties.SetName(sourceStopped, "Confirm the source game or server is stopped");
         operationTimer.Tick += (_, _) => UpdateOperationTiming();
 
-        var reveal = new CheckBox { Content = "Show passwords" };
         reveal.IsCheckedChanged += (_, _) => admin.PasswordChar = password.PasswordChar = reveal.IsChecked == true ? '\0' : '●';
-        var regenerate = new Button { Content = "Generate another admin password" };
+        var regenerate = new Button { Content = "Generate another admin password", Classes = { "subtle" } };
+        reveal.Margin = new Thickness(0, 0, 20, 0);
+        reveal.VerticalAlignment = VerticalAlignment.Center;
         regenerate.Click += (_, _) => admin.Text = ServerCreationPlan.GeneratePassword();
         if (IsWorldImport) importAdvancedWorld.Content = Field("Fallback world name", world, "The default is retained unless you change it. Used only if the server creates a fresh world. Import preserves the copied world's embedded name; this field does not rename it.");
         pages =
@@ -115,10 +121,10 @@ public sealed class CreateServerDialog : Window
             Page("Access & storage",
                 Field("Game port · UDP", port, "7777 is the default. Internet players need this UDP port allowed through your firewall and router."),
                 Field("Admin password · generated", admin, "Keep this private. You can view or change it in Server settings."),
-                regenerate,
-                Field("World password · optional", password, "Share this with players. Leave blank to allow anyone who can reach the server to join."), reveal,
+                Field("World password · optional", password, "Share this with players. Leave blank to allow anyone who can reach the server to join."),
+                new WrapPanel { Children = { reveal, regenerate } },
                 Field("Storage name", folder, "A new, separate connection folder managed by Wyrmwatch. Existing folders cannot be reused."),
-                Field("Managed locations", locations, "Wyrmwatch keeps server files and backups in separate standard locations. Your source world is left in place.")),
+                Field("Managed locations", locations, "Wyrmwatch stores server files and backups separately.")),
             Page("Review setup", summary,
                 Hint(IsWorldImport ? "Downloads a fresh server through SteamCMD and copies only the reviewed world file. The game stays stopped." : "Downloads through SteamCMD. The world is created on first start."))
         ];
@@ -130,18 +136,28 @@ public sealed class CreateServerDialog : Window
             pages[0].Children.Insert(3, BrowseWorld());
             pages[0].Children.Insert(4, Field("Source safety", sourceStopped));
         }
+        else
+        {
+            pages[0].Children.Add(ReviewCard(new StackPanel { Spacing = 8, Children = {
+                new TextBlock { Text = "What happens next", Classes = { "section" } },
+                Hint("Choose a port, passwords and storage name. You can review everything before downloading the server."),
+                Hint("The server stays stopped until you start it. Automatic updates and scheduled backups are off by default.")
+            } }));
+        }
         folder.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) UpdateLocations(); };
         source.PropertyChanged += (_, change) => { if (change.Property == TextBox.TextProperty) { sourceStopped.IsChecked = false; reviewedSource = null; ToolTip.SetTip(source, source.Text); } };
+        sourceStopped.IsCheckedChanged += (_, _) => { if (sourceStopped.IsChecked != true) reviewedSource = null; };
         UpdateLocations();
         var pageGrid = new Grid(); foreach (var page in pages) pageGrid.Children.Add(page);
         pages[2].Children.Add(preparedReview);
         pages[2].Children.Add(normalReview);
         preparedRecovery.Content = new StackPanel { Spacing = 10, Children = { preparedStatus, preparedPicker } };
-        var body = new StackPanel { Margin = new Thickness(28, 24, 28, 16), Spacing = 18, Children = { stepLabel, preparedRecovery, operationCard, pageGrid, failureCard, message } };
+        var header = new StackPanel { Margin = new Thickness(28, 24, 28, 8), Spacing = 10, Children = { stepLabel, stepProgress } };
+        var body = new StackPanel { Margin = new Thickness(28, 12, 28, 16), Spacing = 18, Children = { preparedRecovery, operationCard, message, pageGrid, failureCard } };
         scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
         var footer = new StackPanel { Margin = new Thickness(28, 12, 28, 24), Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Spacing = 10, Children = { cancel, newSetup, back, next, backToServer } };
-        Grid.SetRow(footer, 1);
-        Content = new Grid { RowDefinitions = new RowDefinitions("*,Auto"), Children = { scroll, footer } };
+        Grid.SetRow(scroll, 1); Grid.SetRow(footer, 2);
+        Content = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { header, scroll, footer } };
         serverName.PropertyChanged += (_, change) =>
         {
             if (change.Property != TextBox.TextProperty) return;
@@ -217,13 +233,18 @@ public sealed class CreateServerDialog : Window
     private async Task SelectPreparedSetupAsync(string installPath)
     {
         if (working || finished) return;
-        message.Text = ""; failureCard.IsVisible = false;
+        message.Text = ""; message.IsVisible = failureCard.IsVisible = false;
         foreach (var error in fieldErrors.Values) error.IsVisible = false;
         working = true; next.IsEnabled = back.IsEnabled = cancel.IsEnabled = preparedPicker.IsEnabled = newSetup.IsEnabled = false;
         foreach (var page in pages) page.IsEnabled = false;
         BeginOperation("Verify prepared setup", "Verifying receipt and recorded files", Path.GetFileName(installPath));
         try { await ApplyPreparedSetupAsync(installPath); }
-        catch (Exception error) { if (!closed) message.Text = error.Message; }
+        catch (Exception error)
+        {
+            if (closed) return;
+            preparedPicker.SelectedIndex = -1;
+            message.Text = error.Message; message.IsVisible = true;
+        }
         finally { working = false; EndOperation(); if (!closed) { next.IsEnabled = back.IsEnabled = cancel.IsEnabled = preparedPicker.IsEnabled = newSetup.IsEnabled = true; foreach (var page in pages) page.IsEnabled = true; UpdatePage(); } }
     }
     private void ClearPreparedSetup()
@@ -240,7 +261,7 @@ public sealed class CreateServerDialog : Window
         admin.Text = ServerCreationPlan.GeneratePassword(); password.Text = ""; source.Text = ""; port.Value = 7777;
         folder.Text = suggestedFolder = ServerCreationPlan.SuggestFolderName(serverName.Text);
         selectingPrepared = true; preparedPicker.SelectedIndex = -1; selectingPrepared = false;
-        newSetup.IsVisible = false; message.Text = ""; step = 0; UpdatePage();
+        newSetup.IsVisible = message.IsVisible = false; message.Text = ""; step = 0; UpdatePage();
         ((TextBlock)pages[2].Children[2]).Text = IsWorldImport ? "Downloads a fresh server through SteamCMD and copies only the reviewed world file. The game stays stopped." : "Downloads through SteamCMD. The world is created on first start.";
     }
     private StackPanel Field(string label, Control input, string? help = null)
@@ -249,7 +270,7 @@ public sealed class CreateServerDialog : Window
         AutomationProperties.SetName(input, label);
         AutomationProperties.SetLabeledBy(input, caption);
         if (help is not null) AutomationProperties.SetHelpText(input, help);
-        var error = new TextBlock { Name = input.Name + "Error", TextWrapping = TextWrapping.Wrap, IsVisible = false, FontWeight = FontWeight.SemiBold };
+        var error = new TextBlock { Name = input.Name + "Error", Classes = { "field-error" }, TextWrapping = TextWrapping.Wrap, IsVisible = false, FontWeight = FontWeight.SemiBold };
         AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
         fieldErrors[input] = error;
         var field = new StackPanel { Spacing = 6, Children = { caption, input, error } };
@@ -259,7 +280,7 @@ public sealed class CreateServerDialog : Window
     private void GoBack()
     {
         if (working || finished || step == 0) return;
-        step--; reviewed = null; reviewedSource = null; message.Text = ""; failureCard.IsVisible = false; UpdatePage();
+        step--; reviewed = null; message.Text = ""; message.IsVisible = failureCard.IsVisible = false; UpdatePage();
     }
     private void BeginOperation(string title, string phase, string server)
     {
@@ -295,6 +316,8 @@ public sealed class CreateServerDialog : Window
             throw new FieldValidationException(field, page, field == owner ? "Paste your Player ID from the bottom of Dragonwilds Settings to continue." : "Enter " + label + " to continue.");
         if (text.IndexOfAny(['\r', '\n', '\0', '"']) >= 0)
             throw new FieldValidationException(field, page, label + " cannot contain line breaks or quotation marks. Remove them and retry.");
+        if ((field == admin || field == password) && text != text.Trim())
+            throw new FieldValidationException(field, page, "Remove spaces at the start or end of the password. Spaces between words are allowed.");
     }
     private async Task ValidatePlanAsync(ServerCreationPlan plan)
     {
@@ -303,12 +326,19 @@ public sealed class CreateServerDialog : Window
         try { await Task.Run(() => plan.Validate(connections)); }
         catch (Exception error) when (error is ArgumentException or IOException) { throw new FieldValidationException(folder, 1, error.Message); }
     }
-    private async Task<WorldImportPlan> VerifySourceAsync()
+    private async Task VerifySourceAsync()
     {
+        if (sourceStopped.IsChecked != true || (step > 0 && reviewedSource is null))
+            throw new FieldValidationException(sourceStopped, 0, "Confirm that you closed the game or server that writes this save before continuing.");
         SetPhase("Verifying world file");
-        try { return await InspectSourceAsync(); }
+        WorldImportPlan current;
+        try { current = await InspectSourceAsync(); }
         catch (Exception error) when (error is ArgumentException or IOException or UnauthorizedAccessException)
         { throw new FieldValidationException(source, 0, error.Message + " Choose a readable, stopped world .sav file and retry."); }
+        // Keep the first confirmed fingerprint across access edits and Back navigation.
+        if (reviewedSource is not null && current != reviewedSource)
+            throw new FieldValidationException(source, 0, "The source world changed after review. Close its writer and review it again. No files were copied.");
+        reviewedSource ??= current;
     }
     private void ShowNormalReview(ServerCreationPlan plan)
     {
@@ -329,6 +359,7 @@ public sealed class CreateServerDialog : Window
         if (reviewedSource is { } imported)
         {
             details.Children.Add(ReviewDetail("World save", imported.FileName, "ReviewSourceName"));
+            details.Children.Add(ReviewDetail("Source file", imported.SourcePath, "ReviewSourcePath", true));
             details.Children.Add(ReviewDetail("File size", $"{imported.Length:N0} bytes", "ReviewSourceSize"));
             details.Children.Add(new TextBlock { Name = "ReviewImportNote", Text = "World container and source fingerprint checked. Setup verifies the copy. The embedded world name is preserved; the fallback name does not rename it. Structural checks do not prove game compatibility. Verify the imported world after Start, then create a backup.", TextWrapping = TextWrapping.Wrap, Classes = { "muted" }, FontSize = 13 });
         }
@@ -408,7 +439,7 @@ public sealed class CreateServerDialog : Window
                 var path = (await StorageProvider.OpenFilePickerAsync(new() { Title = "Choose the stopped world's .sav file", AllowMultiple = false, FileTypeFilter = [new FilePickerFileType("Dragonwilds world save") { Patterns = ["*.sav"] }] })).FirstOrDefault()?.TryGetLocalPath();
                 if (path is not null) source.Text = path;
             }
-            catch (Exception error) { message.Text = error.Message; }
+            catch (Exception error) { message.Text = error.Message; message.IsVisible = true; scroll.Offset = default; }
         };
         return button;
     }
@@ -421,8 +452,10 @@ public sealed class CreateServerDialog : Window
     }
     private void UpdatePage()
     {
+        if (step != 1) reveal.IsChecked = false;
+        stepProgress.Value = step + 1;
         for (var i = 0; i < pages.Length; i++) pages[i].IsVisible = i == step;
-        stepLabel.Text = $"STEP {step + 1} OF 3  ·  " + new[] { "WORLD & OWNER", "ACCESS & STORAGE", "REVIEW" }[step];
+        stepLabel.Text = $"{(IsWorldImport ? "IMPORT WORLD" : "CREATE SERVER")}  ·  STEP {step + 1} OF 3";
         back.IsVisible = step > 0 && recoveredSetup is null; next.Content = recoveredSetup is not null ? "Resume prepared setup" : step == 2 ? (IsWorldImport ? "Import World" : "Create Server") : step == 1 ? "Review setup" : "Continue";
         scroll.Offset = default;
     }
@@ -430,7 +463,7 @@ public sealed class CreateServerDialog : Window
     {
         if (working) return;
         if (finished) { Close(); return; }
-        message.Text = ""; failureCard.IsVisible = false; submitting = false;
+        message.Text = ""; message.IsVisible = failureCard.IsVisible = false; submitting = false;
         foreach (var error in fieldErrors.Values) error.IsVisible = false;
         Control? invalid = null;
         working = true; next.IsEnabled = back.IsEnabled = cancel.IsEnabled = false;
@@ -439,23 +472,30 @@ public sealed class CreateServerDialog : Window
         BeginOperation(IsWorldImport ? "Import World" : "Create Server", "Checking setup", serverName.Text ?? "New server");
         try
         {
-            if (recoveredSetup is null && preparedActions is not null)
+            if (step > 0 && recoveredSetup is null && preparedActions is not null)
             {
                 ServerCreationPlan receiptPlan;
                 try { receiptPlan = ReadPlan(); }
                 catch (ArgumentException error) { throw new FieldValidationException(folder, 1, error.Message); }
                 var target = receiptPlan.Profile.InstallPath;
                 if (await Task.Run(() => ManagedSetupRecovery.HasReceipt(target)))
-                { SetPhase("Verifying prepared receipt and files"); await ApplyPreparedSetupAsync(target); return; }
+                {
+                    SetPhase("Verifying prepared receipt and files");
+                    try { await ApplyPreparedSetupAsync(target); }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                    { throw new FieldValidationException(folder, 1, error.Message + " Choose another storage name to create a separate server."); }
+                    return;
+                }
             }
             if (recoveredSetup is not null)
             {
                 SetPhase("Verifying prepared receipt and files");
                 var current = await preparedActions!.Review(recoveredSetup.Profile.InstallPath, lifetime.Token);
                 if (current.ReceiptToken != recoveredSetup.ReceiptToken) throw new IOException("Prepared setup changed after review. Select it again before resuming.");
-                submitting = true; SetPhase("Saving prepared connection"); next.Content = "Resuming.";
+                submitting = true; SetPhase("Saving prepared connection"); next.Content = "Resuming…";
                 await preparedActions.Resume(current, ReportActivity);
                 finished = true; CompletedProfile = current.Profile; stepLabel.Text = "SETUP RECOVERED";
+                ((TextBlock)pages[2].Children[0]).Text = "Your server is connected";
                 preparedReview.IsVisible = normalReview.IsVisible = false; summary.IsVisible = true; newSetup.IsVisible = false;
                 summary.Text = current.Profile.Name + " is connected and stopped. Its prepared world and settings were preserved. Back to server opens its Start action; start only when ready. Automation remains off.\n\n" + (current.Source is null ? "After your first session, create a backup before enabling Automation." : "Verify your imported world in Dragonwilds, then create a backup before enabling Automation. Structural checks do not prove game compatibility.");
                 message.Text = "Connection saved. No download, copy or game start occurred.";
@@ -466,15 +506,7 @@ public sealed class CreateServerDialog : Window
                 ValidateText(serverName, 0, "a server name");
                 ValidateText(world, 0, IsWorldImport ? "a fallback world name" : "a world name");
                 ValidateText(owner, 0, "your Player ID");
-                ValidateText(admin, 1, "an admin password"); ValidateText(password, 1, "World password", false);
-                // The backend remains authoritative for game configuration and storage validation.
-                var values = new Dictionary<string, string> { ["OwnerId"] = owner.Text?.Trim() ?? "", ["ServerName"] = serverName.Text?.Trim() ?? "", ["DefaultWorldName"] = world.Text?.Trim() ?? "", ["AdminPassword"] = admin.Text ?? "", ["WorldPassword"] = password.Text ?? "", ["Port"] = "7777" };
-                _ = GameConfiguration.Merge("", values);
-                if (IsWorldImport)
-                {
-                    if (sourceStopped.IsChecked != true) throw new FieldValidationException(sourceStopped, 0, "Confirm that you closed the game or server that writes this save before continuing.");
-                    reviewedSource = await VerifySourceAsync();
-                }
+                if (IsWorldImport) await VerifySourceAsync();
                 step = 1; UpdatePage(); return;
             }
             if (step == 1)
@@ -486,22 +518,16 @@ public sealed class CreateServerDialog : Window
                 try { plan = ReadPlan(); }
                 catch (ArgumentException error) { throw new FieldValidationException(folder, 1, error.Message); }
                 await ValidatePlanAsync(plan); reviewed = plan;
-                if (IsWorldImport) reviewedSource = await VerifySourceAsync();
+                if (IsWorldImport) await VerifySourceAsync();
                 ShowNormalReview(plan);
                 step = 2; UpdatePage(); return;
             }
             if (reviewed is null) throw new InvalidOperationException("Review the setup before creating the server.");
             // Recheck immediately before submitting; another app may have populated the folder since review.
             SetPhase("Rechecking managed storage"); await ValidatePlanAsync(reviewed);
-            if (IsWorldImport)
-            {
-                if (sourceStopped.IsChecked != true || reviewedSource is null) throw new FieldValidationException(sourceStopped, 0, "Review the stopped world source before importing.");
-                var current = await VerifySourceAsync();
-                if (current.SourcePath != reviewedSource.SourcePath || current.Length != reviewedSource.Length || current.LastWriteUtc != reviewedSource.LastWriteUtc || current.Sha256 != reviewedSource.Sha256)
-                    throw new FieldValidationException(source, 0, "The source world changed after review. Close its writer and review it again. No files were copied.");
-            }
+            if (IsWorldImport) await VerifySourceAsync();
             submitting = true;
-            SetPhase(IsWorldImport ? "Downloading server, configuring and copying verified world" : "Downloading and configuring server"); next.Content = "Creating.";
+            SetPhase(IsWorldImport ? "Downloading server, configuring and copying verified world" : "Downloading and configuring server"); next.Content = IsWorldImport ? "Importing…" : "Creating…";
             if (IsWorldImport) await importWorld!(reviewed, reviewedSource!, ReportActivity);
             else await create(reviewed, ReportActivity);
             finished = true; CompletedProfile = reviewed.Profile;
@@ -533,6 +559,7 @@ public sealed class CreateServerDialog : Window
                 failureHint.Text = "Setup did not finish. Existing files were preserved. Return to setup options and review any prepared files before trying again. Activity has the operation log.";
                 failureDetails.Text = error.Message; failureCard.IsVisible = true;
             }
+            else message.IsVisible = true;
         }
         finally
         {
@@ -541,7 +568,12 @@ public sealed class CreateServerDialog : Window
             preparedPicker.IsEnabled = newSetup.IsEnabled = true;
             foreach (var page in pages) page.IsEnabled = true;
             if (!finished && step == 2) next.Content = recoveredSetup is not null ? "Resume prepared setup" : IsWorldImport ? "Import World" : "Create Server";
-            if (finished) { next.Content = "Close"; next.Classes.Remove("primary"); backToServer.IsVisible = true; back.IsVisible = cancel.IsVisible = false; backToServer.Focus(); }
+            if (finished)
+            {
+                message.Classes.Add("setup-status"); message.IsVisible = true;
+                next.Content = "Close"; next.Classes.Remove("primary"); backToServer.IsVisible = true;
+                back.IsVisible = cancel.IsVisible = false; backToServer.Focus();
+            }
             if (invalid is not null) { invalid.BringIntoView(); invalid.Focus(); }
         }
     }

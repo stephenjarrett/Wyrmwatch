@@ -12,7 +12,7 @@ An unofficial community tool, not affiliated with Jagex. Licensed [AGPL-3.0-only
 
 ![Servers workspace with two disposable servers and controls for the selected server](docs/images/servers-dark.png)
 
-*Native Windows screenshots of Wyrmwatch 0.2.3 with two stopped, disposable server fixtures. No live game data is shown; automatic maintenance is off.*
+*Avalonia headless captures from the current development build on Windows. Both servers are stopped test fixtures. Automatic maintenance is off.*
 
 <details>
 <summary><strong>Light theme</strong></summary>
@@ -23,15 +23,16 @@ An unofficial community tool, not affiliated with Jagex. Licensed [AGPL-3.0-only
 
 ## Features
 
-- Servers workspace with a saved-server list, CPU/memory graphs, free disk space, dark/light/system themes.
+- Switch servers in the sidebar and keep the current tab open. The header shows the selected server, its status, port and installation folder.
+- View CPU and memory graphs, free disk space, and a filterable **Game log** for the selected server. Choose a dark, light or system theme in **App settings**.
 - Create a fresh world or import one world .sav into a new managed server; choose from saved servers and run one at a time.
 - Guided setup with standard managed locations, owner ID help, generated admin password, and a review before the SteamCMD download.
 - Start, graceful stop, restart, and per-installation process tracking.
 - Compare installed and available Steam builds before updating.
 - Automatic updates wait for a continuously observed empty server for 60 seconds. Unknown player activity defers maintenance. Optional daily maintenance window.
-- Scheduled and manual ZIP backups of the selected Saved/SaveGames and Saved/Config folders, SHA-256 verification, and per-profile retention.
+- Scheduled and manual ZIP backups of the selected Saved/SaveGames and Saved/Config folders, SHA-256 verification, and per-profile retention. If process inspection fails or a running server's player count is unknown, a scheduled backup waits five minutes before retrying. Manual backup remains available.
 - Guided restore with explicit world/configuration coverage, retained previous folders, interrupted-restore recovery, and start blocking until recovery is verified.
-- Persisted operation history, a filterable game-log viewer, read-only diagnostics, and official setup help.
+- **Activity** shows the manager log and operation history for all servers. **Help & diagnostics** includes setup guidance and identifies the server being checked.
 - Launch at login, Windows close-to-tray, and an opt-in background manager that continues schedules after the desktop closes.
 - Optional Windows service and Linux user-service setup for unattended operation.
 - Manual checks for new Wyrmwatch releases, SHA-256-verified downloads, and switching to a staged version while retaining the previous app.
@@ -44,11 +45,11 @@ Automatic game updates, scheduled backups, and background operation start **off*
 
 ### Create a server
 
-Choose **Create a server** on Servers. Enter the server/world names and your Dragonwilds Player ID from the bottom of the in-game Settings menu. Review UDP port 7777, the generated admin password, and the optional world password. Wyrmwatch proposes a storage name and keeps new installations under your home folder's `WyrmwatchServers`, with backups separately under `WyrmwatchBackups`. The wizard shows complete installation, save-data and backup paths before confirmation. It downloads and configures a fresh dedicated server, then leaves it stopped; press **Start** when ready. The game creates the fresh world on first start.
+Choose **Create Server** in the sidebar. Enter the server/world names and your Dragonwilds Player ID from the bottom of the in-game Settings menu. Review UDP port 7777, the generated admin password, and the optional world password. Wyrmwatch proposes a storage name and keeps new installations under your home folder's `WyrmwatchServers`, with backups separately under `WyrmwatchBackups`. The wizard shows complete installation, save-data and backup paths before confirmation. It downloads and configures a fresh dedicated server, then leaves it stopped. Press **Start server** on **Overview** when ready. The game creates the fresh world on first start.
 
 ### Import a world
 
-1. Close the game or stop the server that writes the source world, then choose **Import a world**. Select the world's `.sav` file and confirm its writer is stopped. Local Windows worlds normally live in `%LOCALAPPDATA%\RSDragonwilds\Saved\SaveGames`.
+1. Close the game or stop the server that writes the source world, then choose **Import World**. Select the world's `.sav` file and confirm its writer is stopped. Local Windows worlds normally live in `%LOCALAPPDATA%\RSDragonwilds\Saved\SaveGames`.
 2. Enter the new server's name, owner Player ID, port and passwords. Review the managed locations and source file. Import downloads a fresh dedicated server and copies exactly the reviewed `.sav`; the original remains in place. Character files, configuration, neighbouring backups and other worlds are not copied.
 3. Confirm import. Source length, modification time and SHA-256 are checked again before and after copying, and copied bytes are verified. The new server remains stopped with schedules off until you choose to start it.
 
@@ -72,7 +73,7 @@ Config edits require the server to be stopped, preserve unrelated sections/admin
 
 Download the [latest release](https://github.com/stephenjarrett/Wyrmwatch/releases/latest). Windows has a per-user setup `.exe`; Ubuntu/Debian has a `.deb` package. Portable ZIP and TAR downloads remain available. See [installation, upgrades, and removal](docs/installing.md).
 
-The portable builds include one .NET runtime shared by the desktop and background manager, so no separate .NET installation is needed. Packaging omits unused assemblies and debugging symbols while preserving types, members, and resources in retained libraries. Retained libraries can use .NET's JIT instead of bundled precompiled code. The build verifies this preservation and enforces a 110 MiB payload limit. Extract the entire build folder; do not copy just the executable.
+Portable builds bundle one .NET runtime shared by the desktop and background manager. Windows keeps the full runtime and checks library hashes against the SDK and NuGet inputs to preserve vendor signatures. This does not sign Wyrmwatch itself. Linux omits unused assemblies and checks that retained libraries keep their types, members and resources. The unpacked size limits are 145 MiB for Windows and 110 MiB for Linux. Extract the entire build folder so the executable can find its dependencies.
 
 Windows: run `Wyrmwatch.exe`. Linux desktop: `chmod +x Wyrmwatch agent/Wyrmwatch.Agent`, then `./Wyrmwatch`. Linux requires an X11/XWayland desktop and the [Avalonia system dependencies](https://docs.avaloniaui.net/docs/supported-platforms). SteamCMD requires its distribution-specific 32-bit runtime libraries. Linux builds are provided as previews until verified with a real Linux game installation.
 
